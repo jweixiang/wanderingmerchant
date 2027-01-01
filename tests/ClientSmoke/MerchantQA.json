@@ -1,0 +1,12 @@
+{
+  "id": "MerchantQA",
+  "name": "Wandering Merchant client checks",
+  "description": "Temporary automated checks for an isolated game client.",
+  "version": "1.0.0",
+  "author": "Will",
+  "has_pck": false,
+  "has_dll": true,
+  "dependencies": [],
+  "affects_gameplay": false,
+  "min_game_version": "0.115.0"
+}

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>WanderingMerchant.Verify</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <UseAppHost>false</UseAppHost>
+    <StartupObject>ReleaseReplay</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Verify/*.cs" />
+    <!-- Compile against the verified build. The runner loads only the DLL extracted from the ZIP. -->
+    <Reference Include="WanderingMerchant" HintPath="../../bin/Release/net9.0/WanderingMerchant.dll" Private="false" />
+    <AssemblyMetadata Include="Sts2Dir" Value="$(Sts2AssemblyDir)" />
+  </ItemGroup>
+</Project>

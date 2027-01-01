@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>WanderingMerchant.Verify</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <UseAppHost>false</UseAppHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../WanderingMerchant.csproj" />
+    <AssemblyMetadata Include="Sts2Dir" Value="$(Sts2AssemblyDir)" />
+  </ItemGroup>
+</Project>

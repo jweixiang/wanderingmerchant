@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Version>0.2.1</Version>
+    <Authors>Will</Authors>
+    <Copyright>Copyright (c) 2027 Will</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" />
+    <InternalsVisibleTo Include="WanderingMerchant.Verify" />
+  </ItemGroup>
+  <Target Name="PackageMod" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <PropertyGroup>
+      <ModDir Condition="'$(WanderingMerchantStage)' == ''">$(MSBuildProjectDirectory)/dist/WanderingMerchant</ModDir>
+      <ModDir Condition="'$(WanderingMerchantStage)' != ''">$(WanderingMerchantStage)</ModDir>
+    </PropertyGroup>
+    <MakeDir Directories="$(ModDir)" />
+    <Copy SourceFiles="$(TargetPath);$(MSBuildProjectDirectory)/WanderingMerchant.json;$(MSBuildProjectDirectory)/README.md;$(MSBuildProjectDirectory)/README.zh-CN.md;$(MSBuildProjectDirectory)/LICENSE" DestinationFolder="$(ModDir)" />
+  </Target>
+</Project>

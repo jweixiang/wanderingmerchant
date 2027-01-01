@@ -1,0 +1,18 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Sts2Dir Condition="'$(Sts2Dir)' == ''">$(STS2_DIR)</Sts2Dir>
+    <Sts2Dir Condition="'$(Sts2Dir)' == ''">E:\Steam\steamapps\common\Slay the Spire 2\data_sts2_windows_x86_64</Sts2Dir>
+    <Sts2AssemblyDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '$(Sts2Dir)'))</Sts2AssemblyDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="sts2" HintPath="$(Sts2AssemblyDir)sts2.dll" Private="false" />
+    <Reference Include="GodotSharp" HintPath="$(Sts2AssemblyDir)GodotSharp.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(Sts2AssemblyDir)0Harmony.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="CheckGame" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(Sts2AssemblyDir)sts2.dll')">
+    <Error Text="Set STS2_DIR or -p:Sts2Dir to the game's managed assemblies directory." />
+  </Target>
+</Project>
