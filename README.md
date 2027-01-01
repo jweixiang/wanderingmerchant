@@ -1,6 +1,6 @@
 # The Wandering Merchant
 
-**v0.2.1** · First public release · Slay the Spire 2 for Windows v0.115.0
+**v0.2.2** · Slay the Spire 2 for Windows v0.115.0
 
 By Will · [MIT License](LICENSE)
 
@@ -15,7 +15,7 @@ This unofficial mod also works in custom Standard runs. It adds no stops in mult
 ## Installation
 
 1. Quit the game. Open the game’s installation folder and create a `mods` folder if it’s missing.
-2. Extract the entire `WanderingMerchant` folder from `WanderingMerchant-0.2.1.zip` into `mods`.
+2. Extract the entire `WanderingMerchant` folder from `WanderingMerchant-0.2.2.zip` into `mods`.
 3. Check that the DLL and JSON files sit together as shown below. Start the game and enable The Wandering Merchant in the mod list.
 
 ```text
@@ -30,6 +30,8 @@ Slay the Spire 2/
 ```
 
 You don’t need any other mods or a separate PCK. The archive contains no game files. To uninstall, quit the game and move the `WanderingMerchant` folder out of `mods`.
+
+The first time you open a map with a reachable stall, you can opt into a short tutorial. Accept to see the map markers explained, then learn how to pick wares on your first visit. Decline to skip both tips. The mod saves your choice locally for each profile and leaves the base game's tutorials unchanged.
 
 ## Map stops
 
@@ -90,7 +92,8 @@ $env:STS2_DIR = 'E:\Steam\steamapps\common\Slay the Spire 2\data_sts2_windows_x8
 | Build into `dist/WanderingMerchant/` without creating a ZIP | `dotnet build WanderingMerchant.csproj -c Release` |
 | Run the offline suite and check maps for 10 seeds | `dotnet run --project tests/Verify -c Release -- 10` |
 | Reproduce seed `12`. Add `-SpoilsMap` to check only Act 2 with Spoils Map | `./scripts/verify-maps.ps1 -Seed '12' -Ascension 0` |
-| Rebuild, verify, create `dist/WanderingMerchant-0.2.1.zip` and replay routes using the packaged DLL | `./scripts/package.ps1 -Seeds 10` |
+| Rebuild, verify, create `dist/WanderingMerchant-0.2.2.zip` and replay routes using the packaged DLL | `./scripts/package.ps1 -Seeds 10` |
 | Test the ZIP in an isolated copy of the game. Add `-Render` to save screenshots | `./scripts/verify-client.ps1` |
+| Decline the tutorial and verify it stays off after restarting the client | `./scripts/verify-client.ps1 -SkipTutorial -CheckRestart` |
 
 A successful offline run prints `PASS` and exits with code 0. The client test needs PowerShell 7 and about 4 GB of temporary space. Check `passed` in `tmp/client-smoke-<id>/evidence/result.json` for the result. Keep the `MerchantQA` test driver out of your regular game installation.

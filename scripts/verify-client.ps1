@@ -2,13 +2,17 @@
 [CmdletBinding()]
 param(
     [switch]$Render,
-    [string]$Package = "$PSScriptRoot/../dist/WanderingMerchant-0.2.1.zip",
+    [string]$Package = "$PSScriptRoot/../dist/WanderingMerchant-0.2.2.zip",
+    [switch]$SkipTutorial,
+    [switch]$OpenFromTip,
+    [switch]$CheckRestart,
     [string]$GameDir = $(if ($env:STS2_DIR) { Split-Path -Parent $env:STS2_DIR } else { 'E:\Steam\steamapps\common\Slay the Spire 2' }),
     [ValidateRange(1, 3600)][int]$TimeoutSeconds = 180
 )
 
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'This smoke test requires Windows.' }
+if ($SkipTutorial -and $OpenFromTip) { throw 'Cannot open a skipped tutorial.' }
 $root = Split-Path -Parent $PSScriptRoot
 $game = (Get-Item -LiteralPath $GameDir).FullName
 $archive = (Get-Item -LiteralPath $Package).FullName
@@ -36,13 +40,12 @@ $profile = Join-Path $work 'profile'
 $evidence = Join-Path $work 'evidence'
 $name = "WMClientSmoke-$id"
 $link = Join-Path ([Environment]::GetFolderPath('ApplicationData')) $name
-$stdout = Join-Path $evidence 'game.stdout'
-$stderr = Join-Path $evidence 'game.stderr'
 [void](New-Item -Path $work -ItemType Directory)
 [void][IO.Directory]::CreateDirectory($evidence)
 Write-Output "Evidence: $evidence"
 
 $client = $null
+$previousCase = $env:WM_TUTORIAL_CASE
 $linked = $started = $false
 $result = [ordered]@{ passed = $false; render = $Render.IsPresent; exitCode = $null; timedOut = $false }
 try {
@@ -83,8 +86,8 @@ config/custom_user_dir_name="$name"
 config/name="$name"
 [display]
 window/size/mode=0
-window/size/window_width_override=1152
-window/size/window_height_override=648
+window/size/window_width_override=1600
+window/size/window_height_override=900
 window/energy_saving/keep_screen_on=false
 [audio]
 driver/driver="Dummy"
@@ -93,38 +96,44 @@ driver/driver="Dummy"
     @{
         schema_version = 8; language = 'zhs'; mod_settings = @{ mods_enabled = $true; mod_list = @() }
         volume_master = 0; fullscreen = $false; skip_intro_logo = $true; seen_ea_disclaimer = $true
-        window_size = @{ X = 1152; Y = 648 }; limit_fps_in_background = $false
+        window_size = @{ X = 1600; Y = 900 }; limit_fps_in_background = $false
     } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$profile/default/1/settings.save" -Encoding utf8NoBOM
     [void](New-Item -Path $link -ItemType Junction -Target $profile)
     $linked = $true
 
-    $options = @('--force-steam=off', '--max-fps', '60', '--audio-driver', 'Dummy', '--log-file', '../evidence/game.log')
-    if ($Render) { $options += @('--windowed', '--resolution', '1152x648') } else { $options += '--headless' }
-    $redirect = @{ RedirectStandardOutput = $stdout; RedirectStandardError = $stderr }
-    $started = $true
-    $client = Start-Process -FilePath "$run/$exe" -WorkingDirectory $run -ArgumentList $options -WindowStyle Hidden -PassThru @redirect
-    if (!$client.WaitForExit($TimeoutSeconds * 1000)) {
-        $result.timedOut = $true
-        throw "Client timed out after $TimeoutSeconds seconds."
-    }
-    $client.WaitForExit()
-    $result.exitCode = $client.ExitCode
-    $lines = Get-Content -LiteralPath $stdout
-    $result.steamSkipped = [bool]($lines -cmatch 'Steam initialization skipped')
-    $result.modLoaded = [bool]($lines -cmatch '\[WanderingMerchant\] Loaded v[\d.]+ with [1-9]\d* hooks\.')
-    $result.qaPass = $lines -ccontains '[QA] PASS'
-    # Godot catches this bridge exception internally, so a successful run
-    # and a zero exit code can still have a broken handle in the engine log.
-    # Count stderr only. Godot also mirrors the same errors into game.log.
-    $result.handleErrors = @(Select-String -LiteralPath $stderr -SimpleMatch 'System.InvalidOperationException: Handle is not initialized.').Count
-    if ($result.handleErrors -gt 0) {
-        throw "Godot reported $($result.handleErrors) uninitialized handle error(s). See $stderr"
-    }
-    if ($client.ExitCode -ne 0 -or !$result.steamSkipped -or !$result.modLoaded -or !$result.qaPass) {
-        throw 'Client verification failed. See result.json and game.stdout.'
+    $result.tutorial = if ($SkipTutorial) { 'skip' } elseif ($OpenFromTip) { 'merchant' } else { 'accept' }
+    $cases = @($result.tutorial)
+    if ($CheckRestart) { $cases += 'resume' }
+    foreach ($case in $cases) {
+        $env:WM_TUTORIAL_CASE = $case
+        $prefix = if ($case -eq 'resume') { 'restart' } else { 'game' }
+        $stdout = Join-Path $evidence "$prefix.stdout"
+        $stderr = Join-Path $evidence "$prefix.stderr"
+        $options = @('--force-steam=off', '--max-fps', '60', '--audio-driver', 'Dummy', '--log-file', "../evidence/$prefix.log")
+        if ($Render) { $options += @('--windowed', '--resolution', '1600x900') } else { $options += '--headless' }
+        $redirect = @{ RedirectStandardOutput = $stdout; RedirectStandardError = $stderr }
+        $started = $true
+        $client = Start-Process -FilePath "$run/$exe" -WorkingDirectory $run -ArgumentList $options -WindowStyle Hidden -PassThru @redirect
+        if (!$client.WaitForExit($TimeoutSeconds * 1000)) {
+            $result.timedOut = $true
+            throw "Client timed out after $TimeoutSeconds seconds."
+        }
+        $client.WaitForExit()
+        $result.exitCode = $client.ExitCode
+        $lines = Get-Content -LiteralPath $stdout
+        $result.steamSkipped = [bool]($lines -cmatch 'Steam initialization skipped')
+        $result.modLoaded = [bool]($lines -cmatch '\[WanderingMerchant\] Loaded v[\d.]+ with [1-9]\d* hooks\.')
+        $result.qaPass = $lines -ccontains '[QA] PASS'
+        # Godot can catch bridge exceptions without failing the process.
+        $result.handleErrors = @(Select-String -LiteralPath $stderr -SimpleMatch 'System.InvalidOperationException: Handle is not initialized.').Count
+        if ($result.handleErrors -gt 0 -or $client.ExitCode -ne 0 -or !$result.steamSkipped -or !$result.modLoaded -or !$result.qaPass) {
+            throw "Client verification failed ($case). See $stdout and $stderr."
+        }
+        if ($case -eq 'resume') { $result.restartPassed = $true }
     }
     $result.passed = $true
 } finally {
+    $env:WM_TUTORIAL_CASE = $previousCase
     if ($client -and !$client.HasExited) {
         $client.Kill($true)
         [void]$client.WaitForExit(10000)

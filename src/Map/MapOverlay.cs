@@ -113,7 +113,7 @@ internal static class MapOverlay
                     }
                 }
             }
-            var hit = screen.IsOpen && layer.IsVisibleInTree()
+            var hit = screen.IsOpen && layer.IsVisibleInTree() && !MerchantTutorial.IsShowing
                 ? HitTest(data, path, centers, bag, layer.GetLocalMousePosition(), screen.Drawings.GetLocalDrawingMode())
                 : null;
             if (hovered == hit) return;
@@ -122,13 +122,14 @@ internal static class MapOverlay
         };
         layer.AddChild(timer);
 
-        layer.Draw += () =>
+        // Both the map and its tutorial use exactly the same marker geometry.
+        void DrawRoute(Node2D canvas)
         {
             foreach (var leg in path.Legs)
             {
                 bool active = leg.Row > bag.Row && leg.Row <= lastReachable;
-                layer.DrawDashedLine(leg.From, leg.To, new Color(Ink, active ? 0.9f : 0.45f), 5, 9, true, true);
-                layer.DrawDashedLine(leg.From, leg.To, active ? Gold : Dim, 2.5f, 9, true, true);
+                canvas.DrawDashedLine(leg.From, leg.To, new Color(Ink, active ? 0.9f : 0.45f), 5, 9, true, true);
+                canvas.DrawDashedLine(leg.From, leg.To, active ? Gold : Dim, 2.5f, 9, true, true);
             }
             for (int i = 0; i < data.Stops.Length; i++)
             {
@@ -136,13 +137,19 @@ internal static class MapOverlay
                 var badge = path.Positions[stop.row];
                 var room = centers[stop];
                 bool reachable = data.Reachable.Contains(stop);
-                layer.DrawLine(MapOverlayPath.LinkStart(room, badge), badge, Ink, 3, true);
-                if (data.Met == null) DrawShop(layer, font, badge, i + 1, reachable);
+                canvas.DrawLine(MapOverlayPath.LinkStart(room, badge), badge, Ink, 3, true);
+                if (data.Met == null) DrawShop(canvas, font, badge, i + 1, reachable);
             }
-            DrawBag(layer, bag.Center);
+            DrawBag(canvas, bag.Center);
+        }
+
+        layer.Draw += () =>
+        {
+            DrawRoute(layer);
             if (hovered is { } target)
                 DrawHint(layer, font, target.Center, Hint(data, target.Row));
         };
+        MerchantTutorial.WatchMap(screen, layer, data, path, nodes, DrawRoute);
         layer.QueueRedraw();
     }
 

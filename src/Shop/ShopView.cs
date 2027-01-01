@@ -40,7 +40,9 @@ internal static class ShopView
                 {
                     var background = runState.Act.GenerateBackgroundAssets(NCombatRoom.GenerateBackgroundRngForCurrentPoint(runState));
                     await PreloadManager.LoadRoomBlitzMerchantAssets(background, _inventory.BlitzEntries);
-                    NRun.Instance?.SetCurrentRoom(NBlitzMerchantRoom.Create(runState.Players, background));
+                    var shop = NBlitzMerchantRoom.Create(runState.Players, background)!;
+                    NRun.Instance!.SetCurrentRoom(shop);
+                    MerchantTutorial.WatchShop(shop);
                 }
                 await Hook.AfterRoomEntered(runState, this);
             }

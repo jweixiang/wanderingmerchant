@@ -1,6 +1,6 @@
 # 旅行商人
 
-**v0.2.1** · 首次公开发布 · 《杀戮尖塔 2》Windows 版 v0.115.0
+**v0.2.2** · 《杀戮尖塔 2》Windows 版 v0.115.0
 
 作者 Will · [MIT 许可证](LICENSE)
 
@@ -15,7 +15,7 @@
 ## 安装
 
 1. 退出游戏，打开游戏安装目录。如果里面没有 `mods` 文件夹，就新建一个。
-2. 把 `WanderingMerchant-0.2.1.zip` 里的整个 `WanderingMerchant` 文件夹解压到 `mods` 下。
+2. 把 `WanderingMerchant-0.2.2.zip` 里的整个 `WanderingMerchant` 文件夹解压到 `mods` 下。
 3. 确认 DLL 和 JSON 文件在同一层，再启动游戏，在模组列表中启用旅行商人。
 
 ```text
@@ -30,6 +30,8 @@ Slay the Spire 2/
 ```
 
 无需安装其他模组或单独的 PCK。发布包不含游戏文件。卸载时先退出游戏，再把 `WanderingMerchant` 文件夹移出 `mods`。
+
+首次打开有可达摊位的地图时，你可以选择是否看教程。选「好的」会先指给你看地图上的摊位，等你第一次进店时再介绍挑选规则。选「不了」会跳过这两条提示。教程进度按游戏档案保存在本机，不影响原版教程。
 
 ## 地图上的摊位
 
@@ -90,7 +92,8 @@ $env:STS2_DIR = 'E:\Steam\steamapps\common\Slay the Spire 2\data_sts2_windows_x8
 | 构建到 `dist/WanderingMerchant/`，不生成 ZIP | `dotnet build WanderingMerchant.csproj -c Release` |
 | 运行离线回归测试，检查 10 个种子的地图 | `dotnet run --project tests/Verify -c Release -- 10` |
 | 复现种子 `12` 的地图。加 `-SpoilsMap` 可单独检查携带藏宝图的第二幕 | `./scripts/verify-maps.ps1 -Seed '12' -Ascension 0` |
-| 重新构建并验证，生成 `dist/WanderingMerchant-0.2.1.zip`，用包内 DLL 回放路线 | `./scripts/package.ps1 -Seeds 10` |
+| 重新构建并验证，生成 `dist/WanderingMerchant-0.2.2.zip`，用包内 DLL 回放路线 | `./scripts/package.ps1 -Seeds 10` |
 | 启动隔离的游戏副本测试 ZIP。加 `-Render` 可保存截图 | `./scripts/verify-client.ps1` |
+| 验证拒绝教程后重启游戏仍会跳过提示 | `./scripts/verify-client.ps1 -SkipTutorial -CheckRestart` |
 
 离线验证通过时输出 `PASS`，退出码为 0。客户端测试需要 PowerShell 7 和约 4 GB 临时空间。查看 `tmp/client-smoke-<编号>/evidence/result.json` 中的 `passed` 判断结果。请勿把测试驱动 `MerchantQA` 装进正式游戏。

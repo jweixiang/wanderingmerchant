@@ -112,6 +112,7 @@ internal static partial class Program
                 CheckGoldenCompass();
                 CheckStock();
                 CheckMerchantRoom();
+                CheckTutorialProgress();
             }
             using (var gpu = gpuMode == null ? null : new GpuSegments(gpuMode == "--check-gpu"))
             {

@@ -2,7 +2,7 @@
   "id": "WanderingMerchant",
   "name": "The Wandering Merchant | 旅行商人",
   "description": "The Merchant is weird. And now he's found a map.\n商人非常古怪。而现在，他还捡到了一张地图。\n\n极速商人来单人标准局摆摊了！每幕他会在地图上标出最多三站。走到任意一站，其余摊位就会消失。六件货物免费挑三件，当心那件带诅咒的！\n\nThe Blitz Merchant now marks up to three stops on your map each act in singleplayer Standard. Visit one and the other stops disappear. Pick three of his six wares for free. Watch out for the cursed one!",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "author": "Will",
   "has_pck": false,
   "has_dll": true,
