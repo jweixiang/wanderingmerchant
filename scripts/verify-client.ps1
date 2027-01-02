@@ -2,18 +2,31 @@
 [CmdletBinding()]
 param(
     [switch]$Render,
-    [string]$Package = "$PSScriptRoot/../dist/WanderingMerchant-0.2.3.zip",
+    [string]$Package,
     [switch]$SkipTutorial,
     [switch]$OpenFromTip,
     [switch]$CheckRestart,
     [string]$GameDir = $(if ($env:STS2_DIR) { Split-Path -Parent $env:STS2_DIR } else { 'E:\Steam\steamapps\common\Slay the Spire 2' }),
     [ValidateRange(1, 3600)][int]$TimeoutSeconds = 180,
-    [switch]$Dread
+    [switch]$Dread,
+    [switch]$Challenge,
+    [ValidateSet('Full', 'NativeMerchant', 'Gamepad', 'LaterActs', 'Starter', 'CombatExtras')]
+    [string]$Scenario = 'Full'
 )
 
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'This smoke test requires Windows.' }
 if ($SkipTutorial -and $OpenFromTip) { throw 'Cannot open a skipped tutorial.' }
+if ($PSBoundParameters.ContainsKey('Scenario')) { $Challenge = $true }
+if ($Scenario -eq 'Gamepad') { $Render = $true }
+if ($Challenge -and ($CheckRestart -or $OpenFromTip)) { throw 'The challenge uses its own tutorial and reload sequence.' }
+if ($Challenge -and !$PSBoundParameters.ContainsKey('TimeoutSeconds')) { $TimeoutSeconds = 420 }
+if (!$PSBoundParameters.ContainsKey('Package')) {
+    $Package = (& "$PSScriptRoot/release-info.ps1").Package
+    if (!(Test-Path -LiteralPath $Package -PathType Leaf)) {
+        throw "Missing $Package. Run scripts/package.ps1 first or pass -Package."
+    }
+}
 $root = Split-Path -Parent $PSScriptRoot
 $game = (Get-Item -LiteralPath $GameDir).FullName
 $archive = (Get-Item -LiteralPath $Package).FullName
@@ -77,7 +90,8 @@ try {
         Copy-Item -Destination $run
     Copy-Item -LiteralPath "$game/$data" -Destination $run -Recurse
 
-    dotnet build "$qa/MerchantQA.csproj" -c ClientSmoke -o "$work/driver" "-p:Sts2Dir=$run/$data" -p:NuGetAudit=false *> "$evidence/build.log"
+    # Concurrent scenarios must not share generated files or references to other game copies.
+    dotnet build "$qa/MerchantQA.csproj" -c ClientSmoke -o "$work/driver" "-p:IntermediateOutputPath=$work/obj/" "-p:MSBuildProjectExtensionsPath=$work/obj/" "-p:Sts2Dir=$run/$data" -p:NuGetAudit=false *> "$evidence/build.log"
     if ($LASTEXITCODE -ne 0) { throw 'MerchantQA build failed. See build.log.' }
     Copy-Item -LiteralPath "$work/driver/MerchantQA.dll", "$qa/MerchantQA.json" -Destination $driver
 
@@ -105,7 +119,11 @@ driver/driver="Dummy"
 
     $result.gameMode = if ($Dread) { 'Dread' } else { 'Standard' }
     $env:WM_GAME_MODE = $result.gameMode
-    $result.tutorial = if ($SkipTutorial) { 'skip' } elseif ($OpenFromTip) { 'merchant' } else { 'accept' }
+    $result.tutorial = if ($Challenge) { 'challenge' } elseif ($SkipTutorial) { 'skip' } elseif ($OpenFromTip) { 'merchant' } else { 'accept' }
+    if ($Challenge) {
+        $result.scenario = $Scenario
+        if ($Scenario -ne 'Full') { $result.tutorial = $Scenario.ToLowerInvariant() }
+    }
     $cases = @($result.tutorial)
     if ($CheckRestart) { $cases += 'resume' }
     foreach ($case in $cases) {
@@ -130,7 +148,8 @@ driver/driver="Dummy"
         $result.qaPass = $lines -ccontains '[QA] PASS'
         # Godot can catch bridge exceptions without failing the process.
         $result.handleErrors = @(Select-String -LiteralPath $stderr -SimpleMatch 'System.InvalidOperationException: Handle is not initialized.').Count
-        if ($result.handleErrors -gt 0 -or $client.ExitCode -ne 0 -or !$result.steamSkipped -or !$result.modLoaded -or !$result.qaPass) {
+        $result.managedErrors = @(Select-String -LiteralPath $stderr -Pattern '^ERROR: \S+Exception:').Count
+        if ($result.managedErrors -gt 0 -or $result.handleErrors -gt 0 -or $client.ExitCode -ne 0 -or !$result.steamSkipped -or !$result.modLoaded -or !$result.qaPass) {
             throw "Client verification failed ($case). See $stdout and $stderr."
         }
         if ($case -eq 'resume') { $result.restartPassed = $true }

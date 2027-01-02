@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="116" viewBox="102 122 180 116">
+  <defs>
+    <linearGradient id="back" x1=".02" y1=".8" x2=".97" y2=".3">
+      <stop stop-color="#3b637c"/>
+      <stop offset=".24" stop-color="#528697"/>
+      <stop offset=".45" stop-color="#416c81"/>
+      <stop offset=".59" stop-color="#365972"/>
+      <stop offset=".81" stop-color="#5891a1"/>
+      <stop offset="1" stop-color="#38627d"/>
+    </linearGradient>
+    <linearGradient id="front" x1=".06" y1=".25" x2=".95" y2=".57">
+      <stop stop-color="#406d87"/>
+      <stop offset=".2" stop-color="#62a1ae"/>
+      <stop offset=".5" stop-color="#72b8c5"/>
+      <stop offset=".75" stop-color="#68aab7"/>
+      <stop offset="1" stop-color="#376880"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx=".5" cy=".38" r=".53">
+      <stop stop-color="#9ddbdb" stop-opacity=".61"/>
+      <stop offset=".65" stop-color="#91d2d7" stop-opacity=".31"/>
+      <stop offset="1" stop-color="#7cc6d2" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="farSleeve" x1=".4" y1="0" x2=".55" y2="1">
+      <stop stop-color="#274c86" stop-opacity="0"/>
+      <stop offset=".22" stop-color="#2c538d"/>
+      <stop offset=".49" stop-color="#305693"/>
+      <stop offset=".71" stop-color="#2b508d" stop-opacity=".84"/>
+      <stop offset="1" stop-color="#24467e" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="hem" x1=".4" y1=".2" x2=".55" y2="1">
+      <stop stop-color="#345c9a"/>
+      <stop offset=".32" stop-color="#315994"/>
+      <stop offset=".69" stop-color="#2f548f" stop-opacity=".66"/>
+      <stop offset="1" stop-color="#305994" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="nearEdge" x1=".05" y1=".2" x2=".86" y2=".7">
+      <stop stop-color="#345c9a"/>
+      <stop offset=".54" stop-color="#2a508b"/>
+      <stop offset="1" stop-color="#213f75"/>
+    </linearGradient>
+    <linearGradient id="nearSleeve" x1=".52" y1="0" x2=".42" y2="1">
+      <stop stop-color="#315994" stop-opacity="0"/>
+      <stop offset=".22" stop-color="#365f9d"/>
+      <stop offset=".45" stop-color="#335c99"/>
+      <stop offset=".65" stop-color="#2f5493"/>
+      <stop offset="1" stop-color="#284b84" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="fold" x1=".5" y1=".01" x2=".5" y2=".98">
+      <stop stop-color="#172f59" stop-opacity=".73"/>
+      <stop offset=".55" stop-color="#193c6f" stop-opacity=".57"/>
+      <stop offset="1" stop-color="#21457b" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ridge" x1=".5" y1="0" x2=".45" y2="1">
+      <stop stop-color="#6089be" stop-opacity=".61"/>
+      <stop offset=".42" stop-color="#4b7ab6" stop-opacity=".53"/>
+      <stop offset="1" stop-color="#406fac" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="underCuff" x1="0" y1=".4" x2=".95" y2=".68">
+      <stop stop-color="#233f69" stop-opacity="0"/>
+      <stop offset=".65" stop-color="#1b3d62" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#16305d" stop-opacity=".65"/>
+    </linearGradient>
+  </defs>
+
+  <!-- The lower forearm supports the nearer elbow. The hand slips out of sight
+       between the other forearm and the inside of the sleeve. -->
+  <path fill="#10294d" opacity=".36" d="M158 187Q176 184 193 179Q206 187 226 194L226 201C214 201 202 194 193 190C175 197 164 205 158 187Z"/>
+  <path fill="#16345a" opacity=".69" d="M158 179Q185 169 215 177Q225 182 224 197C206 196 204 191 194 187C169 195 163 204 158 179Z"/>
+  <path fill="url(#back)" d="M149 171Q165 167 182 167C198 167 205 164 217 164L229 173C214 175 204 181 193 185C174 192 160 199 153 184Z"/>
+  <path fill="#7bb5bb" opacity=".48" d="M151 171Q167 171 186 169L198 175Q180 184 152 187Z"/>
+  <path fill="#8cc7cb" opacity=".19" d="M155 172Q171 169 184 172L178 175L182 172Q166 176 155 179Z"/>
+  <path fill="#295472" opacity=".43" d="M156 183C166 190 187 181 201 179Q176 193 164 193Q157 191 156 183Z"/>
+  <path fill="#6daab4" opacity=".43" d="M164 184Q183 179 193 179L178 182L181 182Z"/>
+  <path fill="#21425f" opacity=".37" d="M159 167Q181 167 209 165L212 177L203 181Q189 173 157 176Z"/>
+  <path fill="#142e53" opacity=".44" d="M154 167C173 164 188 166 202 169L204 181C184 171 174 170 154 173Z"/>
+
+  <path fill="#25486c" opacity=".58" d="M151 169Q164 166 171 173C163 171 157 185 165 193Q158 192 150 187Z"/>
+  <path fill="#406886" opacity=".4" d="M157 172Q163 171 174 173Q160 177 164 192Q159 189 157 186Z"/>
+
+  <!-- A loose far sleeve falls from the elbow, behind the resting hand. -->
+  <path fill="#203e6e" opacity=".89" d="M131 164Q150 142 156 132C153 144 157 151 163 157C153 171 157 184 163 195Q161 201 143 199Z"/>
+  <path fill="url(#hem)" d="M110 185Q114 174 131 164L150 175Q151 196 163 230Q136 241 127 225C121 212 107 201 110 185Z"/>
+  <path fill="url(#farSleeve)" d="M154 133Q151 146 160 157C151 173 157 185 164 205Q163 217 167 233L134 237C125 213 109 203 110 186Q111 178 117 172C129 162 137 143 154 133Z"/>
+  <path fill="url(#fold)" opacity=".77" d="M154 147Q147 151 140 163C128 181 151 208 145 233Q148 222 145 199L148 208C147 190 142 169 153 161L150 166L161 157Z"/>
+  <path fill="url(#ridge)" opacity=".73" d="M161 157C149 157 139 174 145 188Q150 202 151 222C156 196 150 189 151 177Q151 164 161 157Z"/>
+  <path fill="#1c3a6f" opacity=".45" d="M142 175C142 166 151 156 158 155Q145 164 145 176Q145 171 142 175Z"/>
+  <path fill="url(#ridge)" d="M111 190C108 177 139 151 152 151C141 156 123 170 124 184L126 180Q127 201 142 229L134 213L136 227Q124 202 119 198L122 206Q116 200 111 190Z"/>
+  <path fill="#5480b8" opacity=".38" d="M114 178C120 166 137 156 150 152Q143 155 138 161L139 158L128 171L128 168Q121 175 117 184L118 180L113 190Z"/>
+  <path fill="#214474" opacity=".48" d="M131 162Q139 146 153 136L146 145L149 144L145 151Z"/>
+  <path fill="#4d7bb3" opacity=".27" d="M128 162Q135 144 153 137L146 141L150 140Q135 149 128 162Z"/>
+  <path fill="#23477d" opacity=".42" d="M122 178Q122 193 134 208Q119 197 122 178Z"/>
+  <path fill="#5887c4" opacity=".23" d="M130 190L129 183Q131 196 137 210L133 204L134 207Z"/>
+
+  <path fill="#193b68" opacity=".29" d="M153 155Q133 170 146 201Q140 177 145 171L144 179Q145 163 153 155Z"/>
+  <path fill="#1a3a6a" opacity=".32" d="M137 175Q136 181 144 205L141 200L144 214C138 203 134 185 137 175Z"/>
+  <path fill="#5888c1" opacity=".29" d="M152 161Q148 165 147 175L146 172Q145 179 149 190L147 178L149 181Q147 175 152 161Z"/>
+  <path fill="#6292cb" opacity=".27" d="M114 185Q119 171 130 166Q124 170 121 177L122 173Q117 181 118 185L117 182L116 189Z"/>
+  <path fill="#5481bd" opacity=".42" d="M110 186Q115 205 125 216L118 202L123 207Z"/>
+
+  <path fill="url(#ridge)" opacity=".68" d="M121 184C125 205 136 211 136 237Q124 204 121 202L124 202Z"/>
+  <path fill="url(#fold)" opacity=".45" d="M136 181Q137 197 148 224L144 219L146 235Q135 209 136 181Z"/>
+
+  <path fill="url(#ridge)" opacity=".65" d="M150 163C150 190 160 185 163 215Q160 208 153 200L157 202C152 190 146 187 150 163Z"/>
+  <path fill="url(#fold)" opacity=".55" d="M150 167Q152 181 158 191L154 187Q158 193 158 202C154 189 146 182 150 167Z"/>
+
+  <g transform="matrix(.94 -.042 0 .94 15 23.5)">
+    <!-- The fingers indent the cloth. Keep the shadow closest to the fingertips. -->
+    <path fill="#183961" opacity=".24" d="M124 159.5Q132.5 144.1 152.1 144.1C170.3 148.9 187 154.6 208 179.5Q183.5 166.4 163.5 164.6C150.9 163.9 143.5 175 133.7 167.2Q122.8 163.9 124 159.5Z"/>
+    <path fill="#112f54" opacity=".49" d="M127.6 157.3Q142.3 143 166.1 158.2L174.3 163.9Q157.2 161.7 149.6 165Q145.9 166.1 143.5 163.9C138.6 171.7 133.7 167.2 133.7 163.9Q126.4 166.1 127.6 157.3Z"/>
+    <path fill="#4e7eb0" opacity=".26" d="M125.2 163.9Q126.4 169.4 133.7 170.6Q126.4 171.7 130.1 186Q124 172.8 125.2 163.9ZM143.5 170.6Q149.6 165 154.7 165Q147.2 169.4 149.6 186Z"/>
+    <!-- A continuous silhouette runs from knuckles through wrist to elbow. -->
+    <path fill="url(#front)" d="M126.4 154C127.6 150.7 131.3 149.6 135 147.4Q143.5 141.9 149.6 141.9C158.5 142 166.1 148.8 178.2 148.4C192.2 148.8 205.4 154.4 217 161Q233 168.7 245 172.8L237 193C218 194.6 204.5 183.5 192.2 174.6C181.7 166.4 176.3 163.8 164.8 162.4Q155.9 161.7 153.4 158.4L149.6 161.7Q145.9 163.9 145.9 160.6L147.2 157.3C143.5 159.5 143.5 168.3 138.6 166.1Q136.2 165 137.4 159.5Q132.5 166.1 130.1 162.8C128.9 160.6 131.3 157.3 132.5 155.1Q124 159.5 126.4 154Z"/>
+    <path fill="url(#sheen)" d="M169.3 147.9C183.5 148 193.1 149.8 200.1 153.2Q222 163 240 172.6L225 187.2Q201 177.3 169.3 158.1Z"/>
+    <path fill="#93d5d9" opacity=".3" d="M170.3 147.9C182.6 149.7 192.2 147 211 158.1L200.1 154.9L202.7 157.6Q194.9 154.4 189.6 154.8L193.1 156Q180 153.3 170.3 147.9Z"/>
+    <path fill="#a4dfdb" opacity=".23" d="M179.1 150.4C187.9 148.3 198.4 153 203.6 156L195.7 154.4L197.5 156.4L187 151.9L189.6 153.9Z"/>
+    <path fill="#336680" opacity=".47" d="M157.2 156.2Q171.3 158 183.5 160.9C198.4 165.1 217 184.2 237 181L237 193C218 194.6 204.5 183.5 192.2 174.6C181.7 166.4 176.3 163.8 164.8 162.4Q159.7 161.6 155.9 159.5Z"/>
+    <path fill="#417e8b" opacity=".32" d="M176.3 160.9C192.2 164.8 209 183.8 224 188L216 186.8C198.4 179 193.1 168.4 176.3 160.9Z"/>
+    <path fill="#345c79" opacity=".28" d="M215 160Q233 168.7 245 172.8L237 193Q226 194.2 214 187.5L220 188.7Q227 184.8 225 176.9L227 179.6Q226 170.1 215 160Z"/>
+    <path fill="#a1d9d9" opacity=".22" d="M169.3 152Q186.1 151.8 203.6 160.3L199.2 160L209 164.9Q199.2 159.1 186.1 157.3L189.6 156.6Z"/>
+    <path fill="#6aaeb7" opacity=".38" d="M189.6 158.4Q201.9 161.9 218 174L203.6 166.3L205.4 169Z"/>
+    <path fill="#315974" opacity=".32" d="M190.5 171.9Q215 188.4 224 188.9L214 187.5L217 189.4Q201 181.6 190.5 171.9Z"/>
+
+    <!-- Reflected blue under the curled fingers and broken light over the knuckles. -->
+    <path fill="#325e77" opacity=".46" d="M126.4 155.1Q133.7 151.8 137.4 149.6L143.5 148.5Q138.6 152.9 135 158.4L141.1 154L145.9 151.8L142.3 159.5Q147.2 154 153.4 155.1C159.7 158.3 167.3 158.2 175.3 159.9L166.1 162.4Q157.2 161.7 153.4 158.4L149.6 161.7Q145.9 163.9 145.9 160.6L147.2 157.3C143.5 159.5 143.5 168.3 138.6 166.1Q136.2 165 137.4 159.5Q132.5 166.1 130.1 162.8C128.9 160.6 131.3 157.3 132.5 155.1Q125.2 159.5 126.4 155.1Z"/>
+    <path fill="#79bfc8" d="M127 155Q129 151 135 147.4Q143.5 141.9 149.6 141.9C158.5 142 166.1 148.8 178.2 148.4L186.1 150C176.3 153.1 164.8 148.7 152.1 148.5L143.5 146.3L136.2 149.6Z"/>
+    <path fill="#a1dcda" opacity=".62" d="M129 153Q138.6 144.1 147.2 143Q152.1 141.9 158.5 145.3L150.9 144.1L153.4 145.2Q148.4 144.1 144.7 146.3L145.9 145.2Q137.4 147.4 130.1 151.8Z"/>
+    <path fill="#89cbd0" opacity=".81" d="M131.3 161.4C131.3 156.2 137.4 150.7 142.3 148.5Q147.2 145.2 155.9 148.5Q147.2 148.5 143.5 151.8L139.8 152.9L136.2 158.4Q133.7 162.9 131.3 161.4Z"/>
+    <path fill="#71b6be" d="M138.6 164Q139 156 144.7 154Q150.9 148.5 158.5 151.8Q149.6 150.7 144.7 157.3Q141.1 165 138.6 163.9Z"/>
+    <path fill="#649eaf" d="M147.2 160.6Q149.6 154 154.7 155.1Q150.9 156.2 149.6 159.5Z"/>
+    <path fill="#295972" opacity=".57" d="M131.3 155.1Q135 150.7 142.3 148.5Q138.6 150.7 137.4 151.8L133.7 155.1ZM137.4 159.5Q138.6 155.1 143.5 152.9L141.1 155.1L138.6 160.6ZM145.9 158.4Q145.9 156.2 150.9 154L147.2 158.4Z"/>
+    <path fill="#91d3d2" opacity=".67" d="M135 155.1L138.6 150.7Q144.7 146.3 148.4 147.4L142.3 149.6L143.5 149.6ZM141.1 157.3Q144.7 151.8 149.6 151.8L147.2 152.9L148.4 152.9Z"/>
+    <path fill="#82c5ca" opacity=".66" d="M148.4 145.2C157.2 143.1 167.3 150.9 181.7 149.7Q171.3 152 177.3 154.1Q167.3 154 162.3 150.8L164.8 152.9Q154.7 150.7 148.4 145.2Z"/>
+    <path fill="#9edbd8" opacity=".49" d="M138 148Q143 145 148 146L144 148L145 147ZM144 150Q149 147 153 150L150 150L151 151ZM142 155L145 153L146 154ZM153 150L163 152L166 154Z"/>
+    <path fill="#4e879f" opacity=".52" d="M151 150Q156 152 164 153L157 154L159 155ZM136 160Q141 153 145 153Q141 154 138 161Z"/>
+    <path fill="#9bd3d6" opacity=".46" d="M136 153L139 151L138 153ZM141 159L144 155L143 158ZM128 153L132 151L130 153Z"/>
+    <path fill="#598fa0" opacity=".41" d="M152.1 154Q166.1 155 176.3 157.9Q158.5 157.3 155.9 156.2L158.5 157.3Z"/>
+    <path fill="url(#underCuff)" d="M213 159Q227 166 240 171L234 192Q217 193 210 185Q218 170 213 159Z"/>
+  </g>
+
+  <!-- Leave the hood and collar to the rig. The shoulder fold meets the rolled cuff. -->
+  <path fill="#1c3763" opacity=".9" d="M216 130C222 142 225 150 219 159Q225 165 234 169L254 157L254 149Z"/>
+  <path fill="#1c3763" opacity=".75" d="M222 185C225 163 241 151 256 153L254 193L226 206Q220 196 222 185Z"/>
+  <path fill="#315690" d="M225 183C229 159 252 142 269 154Q251 154 242 169L232 198L223 197Z"/>
+  <path fill="url(#nearEdge)" d="M241 166Q251 150 268 154C283 166 270 188 257 201L243 197Z"/>
+  <path fill="url(#nearSleeve)" d="M209 122Q228 118 250 139Q256 147 266 151Q277 158 276 170C275 181 269 184 267 190Q258 205 254 234L225 237Q228 216 224 199Q222 189 224 181Q227 172 237 168Q228 165 221 158Q231 143 209 122Z"/>
+  <path fill="url(#fold)" opacity=".77" d="M224 135Q233 135 252 150C240 145 231 150 229 162L222 158L228 150L227 155Q232 143 224 135Z"/>
+  <path fill="url(#ridge)" opacity=".63" d="M215 126C231 126 244 138 251 147Q242 139 232 138L237 138Q227 135 215 126Z"/>
+  <path fill="#1e4074" opacity=".47" d="M232 139L247 146L242 145L246 147Q239 146 234 143Z"/>
+  <path fill="url(#fold)" d="M224 195C223 169 235 155 251 152Q259 150 269 156C258 153 249 159 244 167L244 163Q229 178 234 208L231 200L232 224Z"/>
+  <path fill="url(#ridge)" d="M230 200C228 182 230 161 250 154C258 150 264 151 271 157C255 153 245 165 242 173L242 169Q236 179 234 192L235 187L234 217Z"/>
+  <path fill="#5f8bc2" opacity=".33" d="M230 182C232 164 247 144 267 154Q260 153 256 155L259 153Q240 157 234 177L234 171Z"/>
+  <path fill="#244777" opacity=".62" d="M248 157C236 163 231 177 230 192C227 181 234 162 248 157Z"/>
+  <path fill="url(#fold)" opacity=".67" d="M270 159C250 170 244 191 245 221C242 211 242 195 244 184L244 193Q247 172 258 165L256 169Z"/>
+  <path fill="url(#ridge)" opacity=".64" d="M275 162C263 168 251 198 254 226Q250 208 253 192Q269 160 275 162Z"/>
+  <path fill="#4c78b5" opacity=".32" d="M253 176Q263 158 272 160L267 163L268 161Z"/>
+  <path fill="#4b77b4" opacity=".29" d="M240 184L241 177L242 180Q239 202 242 220Q237 200 240 184Z"/>
+  <path fill="#3865a2" opacity=".54" d="M251 162Q250 169 247 178L248 174L241 196L242 176L243 180Q244 170 251 162Z"/>
+  <path fill="#203e70" opacity=".42" d="M257 167Q242 185 246 211L246 199L247 202Q246 185 257 167Z"/>
+  <path fill="#5786be" opacity=".48" d="M241 166Q234 176 233 184L235 182Q234 188 235 196L236 184L237 186L237 179L238 180Z"/>
+  <path fill="#4775b4" opacity=".46" d="M239 161Q249 150 259 154L253 154L254 155Q251 154 239 161Z"/>
+  <path fill="#5181ba" opacity=".32" d="M265 175Q258 183 255 201L257 195L255 206Q260 196 258 193Z"/>
+</svg>

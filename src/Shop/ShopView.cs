@@ -3,6 +3,7 @@ using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Assets;
 using MegaCrit.Sts2.Core.Entities.Merchant;
+using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models.Relics;
@@ -23,9 +24,19 @@ internal static class ShopView
 
     // MerchantRoom normally chooses both the stock and the scene by GameMode.
     // Use the Blitz presentation for this room without changing the run's mode.
-    private sealed class TravellingRoom(StockState stock, string seed) : MerchantRoom
+    internal sealed class TravellingRoom(StockState stock, string seed) : MerchantRoom
     {
+        internal MerchantShelf Shelf { get; } = new(seed, stock);
         private MerchantInventory? _inventory;
+        private bool _challengeStarted;
+        internal bool CanChallenge => !_challengeStarted && _inventory != null && !BlitzStock.IsPurchasing(_inventory.Player);
+
+        internal bool BeginChallenge()
+        {
+            if (!CanChallenge) return false;
+            _challengeStarted = true;
+            return true;
+        }
 
         public override async Task EnterInternal(IRunState? runState, bool isRestoringRoomStackBase)
         {
@@ -33,15 +44,12 @@ internal static class ShopView
                 throw new InvalidOperationException("The travelling merchant requires a single-player Standard or Dread run.");
 
             var player = runState.Players[0];
-            _inventory = BlitzStock.Open(player, stock, seed);
+            _inventory = BlitzStock.Open(player, Shelf.Stock, Shelf.Seed);
             try
             {
                 if (!TestMode.IsOn)
                 {
-                    var background = runState.Act.GenerateBackgroundAssets(NCombatRoom.GenerateBackgroundRngForCurrentPoint(runState));
-                    await PreloadManager.LoadRoomBlitzMerchantAssets(background, _inventory.BlitzEntries);
-                    var shop = NBlitzMerchantRoom.Create(runState.Players, background)!;
-                    NRun.Instance!.SetCurrentRoom(shop);
+                    var shop = await ShowShelf(runState, _inventory);
                     MerchantTutorial.WatchShop(shop);
                 }
                 await Hook.AfterRoomEntered(runState, this);
@@ -54,6 +62,11 @@ internal static class ShopView
             }
         }
 
+        // A fight keeps this room on the stack, but closes the merchant session
+        // before combat so the victory save already contains the shop history.
+        public override Task BeforeExit(IRunState? runState) =>
+            _inventory == null ? Task.CompletedTask : base.BeforeExit(runState);
+
         public override async Task Exit(IRunState? runState)
         {
             if (_inventory is not { } inventory) return;
@@ -63,15 +76,50 @@ internal static class ShopView
         }
     }
 
-    // The map retains its original node type for path generation and reloads.
-    // The top bar uses that type for both the current room icon and its tooltip.
-    [HarmonyPatch(typeof(NTopBarRoomIcon), "GetCurrentMapPointType")]
+    internal static async Task<NBlitzMerchantRoom> ShowShelf(IRunState run, MerchantInventory inventory)
+    {
+        var room = run.CurrentRoom;
+        var background = run.Act.GenerateBackgroundAssets(NCombatRoom.GenerateBackgroundRngForCurrentPoint(run));
+        await PreloadManager.LoadRoomBlitzMerchantAssets(background, inventory.BlitzEntries);
+        if (RunManager.Instance.DebugOnlyGetState() != run || run.CurrentRoom != room)
+            throw new OperationCanceledException("Left the room while loading the merchant's table.");
+        var shop = NBlitzMerchantRoom.Create(run.Players, background)!;
+        var view = NRun.Instance!;
+        view.SetCurrentRoom(shop);
+        // Returning to the table swaps scenes without firing RoomEntered.
+        if (room is CombatRoom) view.GlobalUi.TopBar.RoomIcon.Initialize(run);
+        return shop;
+    }
+
+    [HarmonyPatch(typeof(NTopBarRoomIcon))]
     private static class CurrentRoomIconPatch
     {
-        private static void Postfix(IRunState? ____runState, ref MapPointType __result)
+        // The finished combat remains current on both the battlefield and
+        // the loot table. Only the latter should show the shop tooltip.
+        private static MapPointType? DisplayPoint(IRunState? run) => run?.CurrentRoom switch
         {
-            if (____runState?.CurrentRoom is TravellingRoom)
-                __result = MapPointType.Shop;
+            TravellingRoom => MapPointType.Shop,
+            CombatRoom { Encounter: WanderingMerchantEncounter } fight =>
+                fight.IsPreFinished && NMerchantRoom.Instance is NBlitzMerchantRoom
+                    ? MapPointType.Shop : MapPointType.Monster,
+            _ => null
+        };
+
+        [HarmonyPostfix, HarmonyPatch("GetCurrentMapPointType")]
+        private static void Point(IRunState? ____runState, ref MapPointType __result) =>
+            __result = DisplayPoint(____runState) ?? __result;
+
+        // Native textures also depend on BaseRoom: the parent shop during
+        // a live fight, but only the combat after loading a victory save.
+        [HarmonyPostfix, HarmonyPatch("UpdateIcon")]
+        private static void Textures(IRunState ____runState, TextureRect ____roomIcon, TextureRect ____roomIconOutline)
+        {
+            if (DisplayPoint(____runState) is not { } point) return;
+            var type = point == MapPointType.Shop ? RoomType.Shop : RoomType.Monster;
+            if (____runState.BaseRoom?.RoomType == type) return;
+            var cache = PreloadManager.Cache;
+            ____roomIcon.Texture = cache.GetCompressedTexture2D(ImageHelper.GetRoomIconPath(point, type, null)!);
+            ____roomIconOutline.Texture = cache.GetCompressedTexture2D(ImageHelper.GetRoomIconOutlinePath(point, type, null)!);
         }
     }
 
@@ -95,7 +143,8 @@ internal static class ShopView
     {
         private static bool Prefix(string ftueKey, ref bool __result)
         {
-            if (ftueKey != "merchant_ftue" || RunManager.Instance.DebugOnlyGetState()?.CurrentRoom is not TravellingRoom)
+            if (ftueKey != "merchant_ftue" || RunManager.Instance.DebugOnlyGetState()?.CurrentRoom is not
+                (TravellingRoom or CombatRoom { IsPreFinished: true, Encounter: WanderingMerchantEncounter { Shelf: not null } }))
                 return true;
             __result = true;
             return false;
@@ -109,8 +158,8 @@ internal static class ShopView
     {
         private static void Postfix(NBlitzMerchantSlot __instance)
         {
-            if (!AlreadyDisabled(__instance)
-                || __instance.Entry is not { IsStocked: true, Player.RunState.CurrentRoom: TravellingRoom })
+            if (!AlreadyDisabled(__instance) || __instance.Entry is not BlitzMerchantEntry { IsStocked: true } entry
+                || (entry.Player.RunState.CurrentRoom is not TravellingRoom && !BlitzStock.IsLoot(entry)))
                 return;
             AlreadyDisabled(__instance) = false;
             __instance.Hitbox.MouseFilter = Control.MouseFilterEnum.Stop;

@@ -18,7 +18,44 @@ internal sealed record MapDisplay(MapCoord[] Stops, MapCoord? Current, int Remai
 [HarmonyPatch(typeof(RunManager))]
 internal static class Journey
 {
-    private static readonly ConditionalWeakTable<RunState, ActVisit> Visits = new();
+    private static readonly ConditionalWeakTable<RunState, RunJourney> Journeys = new();
+
+    private sealed class RunJourney(RunState run)
+    {
+        internal ActVisit? Visit;
+        internal bool Defeated = HasPastVictory(run);
+    }
+
+    // MarkPreFinished restores the victory room itself. Later saves keep only
+    // the native floor history. A loss also records turns, so require proof
+    // that the player moved beyond the fight. The next floor's entry save
+    // already has its coordinate, but not yet its history entry.
+    private static bool HasPastVictory(RunState run)
+    {
+        var encounter = ModelDb.GetId<WanderingMerchantEncounter>();
+        for (int act = 0; act < run.MapPointHistory.Count; act++)
+        {
+            var floors = run.MapPointHistory[act];
+            for (int i = 0; i < floors.Count; i++)
+            {
+                if (act == run.CurrentActIndex && i + 1 == floors.Count && i + 1 >= run.VisitedMapCoords.Count)
+                    break;
+                if (floors[i] is { MapPointType: MapPointType.Shop, Rooms: [{ RoomType: RoomType.Shop },
+                    { RoomType: RoomType.Monster, TurnsTaken: > 0, ModelId: var id }] } && id == encounter)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static RunJourney ForRun(RunState run) => Journeys.GetValue(run, static r => new RunJourney(r));
+
+    internal static void MarkDefeated(RunState run)
+    {
+        var journey = ForRun(run);
+        journey.Defeated = true;
+        journey.Visit = null;
+    }
 
     private sealed class ActVisit
     {
@@ -68,12 +105,13 @@ internal static class Journey
         if (!Supports(run) || run.Map is not { } map || map is NullActMap)
             return null;
 
-        if (!Visits.TryGetValue(run, out var visit) || visit.Index != run.CurrentActIndex || visit.Map != map)
+        var journey = ForRun(run);
+        if (journey.Defeated) return null;
+        var visit = journey.Visit;
+        if (visit == null || visit.Index != run.CurrentActIndex || visit.Map != map)
         {
             // Plan against the final map, including replacements by other mods.
-            Visits.Remove(run);
-            visit = new ActVisit(run, map);
-            Visits.Add(run, visit);
+            journey.Visit = visit = new ActVisit(run, map);
         }
         return visit.Stops.Length == 0 ? null : visit;
     }

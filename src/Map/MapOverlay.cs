@@ -23,7 +23,7 @@ internal static class MapOverlay
     [HarmonyPostfix, HarmonyPatch(nameof(NMapScreen.RefreshAllPointVisuals))]
     private static void OnPointsChanged(NMapScreen __instance) => Refresh(__instance);
 
-    private static void Refresh(NMapScreen screen)
+    internal static void Refresh(NMapScreen screen)
     {
         try
         {

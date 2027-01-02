@@ -28,9 +28,9 @@ using MegaCrit.sts2.Core.Nodes.TopBar;
 
 // Temporary companion mod. The release DLL is discovered and loaded by the game.
 [ModInitializer(nameof(Initialize))]
-public static class MerchantQA
+public static partial class MerchantQA
 {
-    private enum TutorialCase { Accept, Skip, Resume, OpenShop }
+    private enum TutorialCase { Accept, Skip, Resume, OpenShop, Challenge, NativeMerchant, Gamepad, LaterActs, Starter, CombatExtras }
 
     private static SceneTree Tree => (SceneTree)Engine.GetMainLoop();
     private static Window View => Tree.Root;
@@ -79,12 +79,24 @@ public static class MerchantQA
                 "skip" => TutorialCase.Skip,
                 "resume" => TutorialCase.Resume,
                 "merchant" => TutorialCase.OpenShop,
+                "challenge" => TutorialCase.Challenge,
+                "nativemerchant" => TutorialCase.NativeMerchant,
+                "gamepad" => TutorialCase.Gamepad,
+                "lateracts" => TutorialCase.LaterActs,
+                "starter" => TutorialCase.Starter,
+                "combatextras" => TutorialCase.CombatExtras,
                 var value => throw new ArgumentException($"Unknown WM_TUTORIAL_CASE: {value}")
             };
             Check(!TestMode.IsOn && Game.MainMenu != null &&
                   (tutorial == TutorialCase.Resume || !SaveManager.Instance.HasRunSave),
                 $"Isolated client, TestMode off, display={DisplayServer.GetName()}, tutorial={tutorial}");
-            await CheckMonster(tutorial);
+            if (tutorial == TutorialCase.NativeMerchant) await CheckNativeMerchants();
+            else if (tutorial == TutorialCase.Gamepad) await CheckGamepad();
+            else if (tutorial == TutorialCase.LaterActs) await CheckLaterActFights();
+            else if (tutorial == TutorialCase.Starter) await CheckStarterFight();
+            else if (tutorial == TutorialCase.CombatExtras) await CheckCombatExtras();
+            else if (tutorial == TutorialCase.Challenge) await CheckChallenge();
+            else await CheckMonster(tutorial);
             if (tutorial == TutorialCase.Accept)
             {
                 // Take the other branch to see the portrait beside the missed first stall.
@@ -243,7 +255,7 @@ public static class MerchantQA
             $"Singleplayer {Mode} A{Ascension}, dominion={Run.Dominion?.Id}");
     }
 
-    private static async Task Approach(string seed, int[] cols, MapCoord[] expected, string? snapshot = null)
+    private static void SimulateFloors(int[] cols)
     {
         var run = Run;
         // Only the intermediate rooms are simulated. Keep native history and voting in sync.
@@ -259,6 +271,11 @@ public static class MerchantQA
             run.AppendToMapPointHistory(point.PointType, type, room.ModelId);
         }
         AfterMapLocationChanged(Manager);
+    }
+
+    private static async Task Approach(string seed, int[] cols, MapCoord[] expected, string? snapshot = null)
+    {
+        SimulateFloors(cols);
         Map.SetTravelEnabled(true);
         Map.Open(true);
         RecalculateTravelability(Map);
@@ -320,17 +337,17 @@ public static class MerchantQA
         await Until(() => Visible<NDeckCardSelectScreen>().Any(), "card removal selection");
     }
 
-    private static async Task BuyRemoval(int gold, int used)
+    private static async Task BuyRemoval(int gold, int used, int remaining = 2)
     {
         await OpenRemoval();
         var card = Visible<NGridCardHolder>().First(c => c.CardModel?.Id.ToString() == "CARD.STRIKE_IRONCLAD");
         await Click(card.Hitbox);
         await Click(Visible<NConfirmButton>().Single(b => b.Name == "PreviewConfirm" && b.IsEnabled));
-        await Until(() => Stock.BlitzChoicesRemaining == 2 && !Visible<NDeckCardSelectScreen>().Any(), "settled removal");
+        await Until(() => Stock.BlitzChoicesRemaining == remaining && !Visible<NDeckCardSelectScreen>().Any(), "settled removal");
         await Wait(1.6);
         Check(Hero.Deck.Cards.Count == StartingCards - 1 && Hero.Gold == gold && Hero.ExtraFields.CardShopRemovalsUsed == used &&
               !Stock.BlitzEntries.OfType<BlitzMerchantCardRemovalEntry>().Single().IsStocked,
-            $"Removed one card, choices=2, gold={gold}, paid removals={used}");
+            $"Removed one card, choices={remaining}, gold={gold}, paid removals={used}");
     }
 
     private static async Task Proceed(MapCoord at)
@@ -340,12 +357,14 @@ public static class MerchantQA
             "Proceed opened map with only the visited stop and no tutorial");
     }
 
-    private static async Task Reload(MapCoord at)
+    private static string SavePath => Path.Combine(Work, "profile/default/1/modded/profile1/saves/current_run.save");
+
+    private static async Task Reload(MapCoord at, string? evidence = null)
     {
         if (SaveManager.Instance.CurrentRunSaveTask is { } saving) await saving;
-        var path = Path.Combine(Work, "profile/default/1/modded/profile1/saves/current_run.save");
         var old = Run;
-        Check(SaveManager.Instance.HasRunSave && new FileInfo(path).Length > 0, $"Disk save exists at floor {at.row}");
+        Check(SaveManager.Instance.HasRunSave && new FileInfo(SavePath).Length > 0, $"Disk save exists at floor {at.row}");
+        if (evidence != null) File.Copy(SavePath, Path.Combine(Work, "evidence", evidence + ".save"));
         await Game.ReturnToMainMenu();
         await Wait(1);
         await Continue(Game.MainMenu!);
@@ -355,8 +374,10 @@ public static class MerchantQA
         CheckMode();
     }
 
-    private static bool HasOverlay() =>
-        Map.GetNode("TheMap/Points").GetChildren().Count(n => n.Name == "WanderingMerchantRoute") == 1;
+    private static int OverlayCount() =>
+        Map.GetNode("TheMap/Points").GetChildren().Count(n => n.Name == "WanderingMerchantRoute");
+
+    private static bool HasOverlay() => OverlayCount() == 1;
 
     private static bool StockRetired(MapCoord at)
     {
@@ -365,12 +386,16 @@ public static class MerchantQA
     }
 
     // Read the release assembly's internal display without rebuilding or replacing it.
-    private static (MapCoord[] Stops, MapCoord? Met) Display()
+    private static object? ReadDisplay()
     {
         var assembly = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == "WanderingMerchant");
-        var display = assembly.GetType("WanderingMerchant.Journey", true)!
-            .GetMethod("GetDisplay", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null)
-            ?? throw new Exception("No merchant display");
+        return assembly.GetType("WanderingMerchant.Journey", true)!
+            .GetMethod("GetDisplay", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null);
+    }
+
+    private static (MapCoord[] Stops, MapCoord? Met) Display()
+    {
+        var display = ReadDisplay() ?? throw new Exception("No merchant display");
         var type = display.GetType();
         return ((MapCoord[])type.GetProperty("Stops")!.GetValue(display)!,
             (MapCoord?)type.GetProperty("Met")!.GetValue(display));
@@ -380,19 +405,25 @@ public static class MerchantQA
         View.FindChildren("*", recursive: true, owned: false).OfType<T>().Where(c => c.IsVisibleInTree());
 
     // Push events to this viewport only. The desktop pointer never moves.
-    private static async Task Click(Control target)
+    private static async Task Click(Control target, double settle = 1, Vector2? position = null)
     {
-        var at = target.GetGlobalTransformWithCanvas() * (target.Size * .5f);
-        View.PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at, Relative = Vector2.One }, true);
-        await Wait(.15);
-        var hit = View.GuiGetHoveredControl();
-        if (hit == null || (hit != target && !target.IsAncestorOf(hit)))
-            throw new Exception($"Expected {target.GetPath()} at {at}, hit {hit?.GetPath()}");
+        // The popup and back button can still be sliding into place. Wait for
+        // the expected hit before sending a single press and release.
+        Vector2 at;
+        for (int attempt = 0; ; attempt++)
+        {
+            at = position ?? target.GetGlobalTransformWithCanvas() * (target.Size * .5f);
+            View.PushInput(new InputEventMouseMotion { Position = at, GlobalPosition = at, Relative = Vector2.One }, true);
+            await Wait(.15);
+            var hit = View.GuiGetHoveredControl();
+            if (hit == target || (hit != null && target.IsAncestorOf(hit))) break;
+            if (attempt >= 9) throw new Exception($"Expected {target.GetPath()} at {at}, hit {hit?.GetPath()}");
+        }
         Log($"Click {target.GetType().Name} {target.Name} at {at}");
         foreach (bool down in new[] { true, false })
             View.PushInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Position = at,
                 GlobalPosition = at, Pressed = down, ButtonMask = down ? MouseButtonMask.Left : 0 }, true);
-        await Wait(1);
+        await Wait(settle);
     }
 
     private static void Snapshot(string name)

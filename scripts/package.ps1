@@ -11,9 +11,11 @@ if ($PSVersionTable.PSEdition -eq 'Desktop') {
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location -LiteralPath $root
 try {
+    $release = & "$PSScriptRoot/release-info.ps1"
+    $folder = Join-Path $release.Directory 'WanderingMerchant'
     # Only use fixed paths below the project. Do not redirect a release or its
     # archived directory through an existing junction or symbolic link.
-    foreach ($relative in 'tmp', 'tmp/releases', 'dist', 'dist/preview', 'dist/WanderingMerchant') {
+    foreach ($relative in 'tmp', 'tmp/releases', 'dist', 'dist/preview', 'dist/WanderingMerchant', 'dist/preview/WanderingMerchant') {
         $dir = Join-Path $root $relative
         if (Test-Path -LiteralPath $dir) {
             $item = Get-Item -LiteralPath $dir -Force
@@ -31,30 +33,29 @@ try {
     dotnet run --project tests/Verify -c Release --no-build -- $Seeds
     if ($LASTEXITCODE -ne 0) { throw 'Release verification failed.' }
 
-    $manifest = Get-Content -LiteralPath 'WanderingMerchant.json' -Encoding UTF8 -Raw | ConvertFrom-Json
-    if ($manifest.id -cne 'WanderingMerchant' -or $manifest.version -notmatch '^\d+\.\d+\.\d+$') {
-        throw 'Invalid release manifest ID or version.'
-    }
-    $package = Join-Path $root "dist/WanderingMerchant-$($manifest.version).zip"
-    $preview = Join-Path $root "dist/preview/WanderingMerchant-$($manifest.version)-preview.zip"
-    $folder = Join-Path $root 'dist/WanderingMerchant'
+    $package = $release.Package
+    $preview = Join-Path $root "dist/preview/WanderingMerchant-$($release.Version)-preview.zip"
     $readmes = @('README.md', 'README.zh-CN.md')
     $files = @('WanderingMerchant.dll', 'WanderingMerchant.json', 'LICENSE') + $readmes
     if (Compare-Object $files @(Get-ChildItem -LiteralPath $stage -Force -Name) -CaseSensitive) {
         throw "Unexpected contents of $stage."
     }
     $dll = Join-Path $stage 'WanderingMerchant.dll'
+    # AssemblyVersion is numeric. ProductVersion also carries the beta suffix.
     $version = [Reflection.AssemblyName]::GetAssemblyName($dll).Version
-    if ($version -ne [version]"$($manifest.version).0") { throw 'DLL and manifest versions differ.' }
+    if ($version -ne [version]"$($release.Version.Split('-')[0]).0" -or
+        [Diagnostics.FileVersionInfo]::GetVersionInfo($dll).ProductVersion -cne $release.Version) {
+        throw 'DLL and manifest versions differ.'
+    }
     foreach ($readme in $readmes) {
         $intro = Get-Content -LiteralPath $readme -Encoding UTF8 -TotalCount 5
-        if (-not ($intro -match "(?<![\d.])$([regex]::Escape($manifest.version))(?![\d.])")) {
+        if (-not ($intro -cmatch "(?<![\d.])$([regex]::Escape($release.Version))(?![\w.+-])")) {
             throw "$readme does not identify the release version in its first five lines."
         }
     }
 
     # Preserve superseded ZIPs outside dist, including the old same-version preview.
-    [void][IO.Directory]::CreateDirectory((Join-Path $root 'dist'))
+    [void][IO.Directory]::CreateDirectory($release.Directory)
     $temporary = Join-Path $work 'candidate.zip'
     $previous = Join-Path $work 'previous.zip'
     $previousFolder = Join-Path $work 'previous-folder'

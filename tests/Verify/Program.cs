@@ -8,12 +8,14 @@ using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Characters;
+using MegaCrit.Sts2.Core.Models.Potions;
 using MegaCrit.Sts2.Core.Multiplayer;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Random;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
 using MegaCrit.Sts2.Core.Saves.Managers;
+using MegaCrit.Sts2.Core.Saves.Migrations;
 using MegaCrit.Sts2.Core.Saves.Test;
 using MegaCrit.Sts2.Core.Unlocks;
 using WanderingMerchant;
@@ -112,6 +114,7 @@ internal static partial class Program
                 CheckGoldenCompass();
                 CheckStock();
                 CheckMerchantRoom();
+                CheckMerchantVictory();
                 CheckTutorialProgress();
             }
             using (var gpu = gpuMode == null ? null : new GpuSegments(gpuMode == "--check-gpu"))
@@ -136,6 +139,11 @@ internal static partial class Program
         ModLog.Offline = true;
         var saves = (SaveManager)RuntimeHelpers.GetUninitializedObject(typeof(SaveManager));
         var io = new MockGodotFileIo("user://merchant-verify");
+        // ToSave asks for v0.115.0's run schema. Registering all migrations
+        // would also initialize controller bindings, which require Godot.
+        var migrations = (MigrationManager)RuntimeHelpers.GetUninitializedObject(typeof(MigrationManager));
+        Set(migrations, "_latestVersions", new Dictionary<Type, int> { [typeof(SerializableRun)] = 22 });
+        Set(saves, "_migrationManager", migrations);
         Set(saves, "_runSaveManager", new RunSaveManager(1, io, null!));
         var progress = new ProgressState();
         var progressStore = new ProgressSaveManager(1, io, null!);
@@ -143,7 +151,7 @@ internal static partial class Program
         Set(saves, "_progressSaveManager", progressStore);
         SaveManager.MockInstanceForTesting(saves);
 
-        var models = typeof(AbstractModel).Assembly.GetTypes()
+        var models = typeof(AbstractModel).Assembly.GetTypes().Concat(typeof(ModEntry).Assembly.GetTypes())
             .Where(t => !t.IsAbstract && typeof(AbstractModel).IsAssignableFrom(t)
                 && t.GetConstructor(Type.EmptyTypes) != null).ToArray();
         ModelDb.Init(models);
@@ -167,6 +175,9 @@ internal static partial class Program
         var arrival = AccessTools.Method(typeof(RunManager), nameof(RunManager.EnterMapPointInternal));
         Check(patched.Contains(AccessTools.AsyncMoveNext(arrival)), "Missing async room selection patch.");
         Check(patched.Contains(AccessTools.Method(typeof(RunManager), "CreateRoom")), "Missing CreateRoom patch.");
+        Check(patched.Contains(AccessTools.Method(typeof(FoulPotion), "OnUse"))
+            && patched.Contains(AccessTools.PropertyGetter(typeof(FoulPotion), nameof(FoulPotion.PassesCustomUsabilityCheck))),
+            "Missing Foul Potion merchant challenge hooks.");
         Check(!patched.Any(m => m.DeclaringType?.Name == "NRewardsScreen"), "Obsolete combat reward hook.");
     }
 

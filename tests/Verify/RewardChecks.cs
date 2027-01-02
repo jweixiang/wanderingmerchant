@@ -28,7 +28,7 @@ internal static partial class Program
         Console.WriteLine("Rewards: single and double relics, take all/none/one, one charge, focus and reopen");
     }
 
-    private static bool[] BuyAfterRelic(RunState run, MerchantSynchronizer sync, int count, int take, bool reopen)
+    private static T WithRewardSession<T>(RunState run, Func<RewardsSetSynchronizer, T> test)
     {
         var player = run.Players.Single();
         var manager = RunManager.Instance;
@@ -39,12 +39,7 @@ internal static partial class Program
         try
         {
             Set(manager, "<RewardsSetSynchronizer>k__BackingField", rewards);
-            run.AppendToMapPointHistory(MapPointType.Shop, RoomType.Shop, null);
-            int gold = player.Gold;
-            var upgraded = BuyRelicsAndUpgrade(run, sync, rewards, count, take, reopen);
-            BlitzStock.Close(player);
-            Check(player.Gold == gold, "A free merchant reward changed gold");
-            return upgraded;
+            return test(rewards);
         }
         finally
         {
@@ -52,6 +47,18 @@ internal static partial class Program
             Set(manager, "<RewardsSetSynchronizer>k__BackingField", oldRewards);
         }
     }
+
+    private static bool[] BuyAfterRelic(RunState run, MerchantSynchronizer sync, int count, int take, bool reopen) =>
+        WithRewardSession(run, rewards =>
+        {
+            var player = run.Players.Single();
+            run.AppendToMapPointHistory(MapPointType.Shop, RoomType.Shop, null);
+            int gold = player.Gold;
+            var upgraded = BuyRelicsAndUpgrade(run, sync, rewards, count, take, reopen);
+            BlitzStock.Close(player);
+            Check(player.Gold == gold, "A free merchant reward changed gold");
+            return upgraded;
+        });
 
     private static bool[] BuyRelicsAndUpgrade(RunState run, MerchantSynchronizer sync,
         RewardsSetSynchronizer rewards, int count, int take, bool reopen)

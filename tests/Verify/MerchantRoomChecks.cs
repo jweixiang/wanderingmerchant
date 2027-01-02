@@ -1,8 +1,21 @@
 using System.Runtime.CompilerServices;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Context;
+using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Merchant;
+using MegaCrit.Sts2.Core.Entities.Powers;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Encounters;
+using MegaCrit.Sts2.Core.Models.Monsters;
+using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
+using MegaCrit.Sts2.Core.MonsterMoves.Intents;
+using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
@@ -105,7 +118,302 @@ internal static partial class Program
             Check(Journey.GetDisplay() == null, "Changing maps granted a second merchant after departure");
         });
         Console.WriteLine("Merchant rooms: skip or take a free removal, native hooks and exits, then a paid removal");
+        CheckMerchantChallenge();
     });
+
+    private static void CheckMerchantChallenge()
+    {
+        CheckMerchantScaling();
+        WithStockSession("1", (run, sync, selector) =>
+        {
+            RunManager.Instance.GenerateMap().GetAwaiter().GetResult();
+            run.AddVisitedMapCoord(Journey.GetDisplay()!.Stops[0]);
+            var original = run.CurrentMapPoint!.PointType;
+            var (shop, stock) = EnterMerchant(run, sync);
+            var target = MerchantChallenge.Target(shop, false);
+            Check(target == shop && MerchantChallenge.Target(shop, true) == null
+                && MerchantChallenge.Target(new MerchantRoom(), false) == null && MerchantChallenge.Target(null, false) == null,
+                "Foul Potion should only challenge the travelling merchant outside combat");
+            Check(stock.TryBeginPurchase(), "Expected to lock the merchant inventory");
+            try { Check(!target!.BeginChallenge(), "A throw interrupted an in-flight purchase"); }
+            finally { stock.EndPurchase(); }
+            selector.PrepareToSelect(new int[] { 0 });
+            Check(sync.PurchaseLocalEntry(stock.BlitzEntries.OfType<BlitzMerchantCardRemovalEntry>().Single())
+                .GetAwaiter().GetResult(), "Pre-combat removal failed");
+            var originalShelf = stock.BlitzEntries.Select(e => (e.MerchantEntryType, e.GenerateHistoryEntry(false).modelId, e.Status)).ToArray();
+            Check(target!.BeginChallenge() && !target.BeginChallenge(), "Expected exactly one merchant challenge");
+
+            var combat = MerchantChallenge.CreateCombat(run);
+            Check(combat.Encounter is WanderingMerchantEncounter { IsMutable: true } && combat.RoomType == RoomType.Monster
+                && combat.ShouldCreateCombat && !combat.IsPreFinished && !combat.ShouldResumeParentEventAfterCombat
+                && combat.ParentEventId == null && combat.ExtraRewards.Count == 0,
+                "Expected a standalone wandering merchant fight");
+            LeaveMerchant(run, sync, shop);
+            var saved = combat.ToSerializable();
+            Check(!saved.IsPreFinished && saved.EncounterState.ContainsKey("shelf") && BoundInventories(sync).Count == 0,
+                "The stock must already be captured but unavailable during combat");
+
+            CheckMerchantMoves(run, combat);
+            var native = ModelDb.Encounter<FakeMerchantEventEncounter>().ToMutable();
+            native.GenerateMonstersWithSlots(run);
+            Check(native.MonstersWithSlots.Single().Item1 is FakeMerchantMonster && native.Id != combat.Encounter.Id,
+                "The original fake merchant event must keep its own encounter and monster");
+
+            // A save at the rewards screen must not reopen the shop or resume the fake merchant event.
+            combat.MarkPreFinished();
+            var restored = CombatRoom.FromSerializable(RoundTrip(combat.ToSerializable()), run);
+            Check(restored.IsPreFinished && restored.Encounter is WanderingMerchantEncounter
+                && !restored.ShouldResumeParentEventAfterCombat && restored.ParentEventId == null
+                && Journey.ResolveEntry(original, restored) == original,
+                "Reloading the merchant fight lost the rewards room or restored a parent event");
+            run.PushRoom(restored);
+            restored.OfferRoomEndRewards().GetAwaiter().GetResult();
+            Check(BoundInventories(sync).Count == 0, "Victory opened the shelf before Proceed");
+            MerchantLoot.ReturnToStall(restored).GetAwaiter().GetResult();
+            var loot = sync.GetLocalInventory();
+            var removal = loot.BlitzEntries.OfType<BlitzMerchantCardRemovalEntry>().Single();
+            Check(loot.BlitzChoicesRemaining == 5 && originalShelf.SequenceEqual(loot.BlitzEntries.Select(e =>
+                (e.MerchantEntryType, e.GenerateHistoryEntry(false).modelId, e.Status))) &&
+                !sync.PurchaseLocalEntry(removal).GetAwaiter().GetResult(),
+                "Victory did not unlock the same shelf or revived the claimed removal");
+            Check(SaveManager.Instance.SeenFtue("merchant_ftue"), "Victory should bypass the merchant tutorial");
+            // The offline fixture has no CombatManager turn loop to cancel.
+            // Exercise just the mod's exit callback here, and real travel in QA.
+            MerchantLoot.Close(restored);
+            Check(BoundInventories(sync).Count == 0 && LeavingPlayers(sync).Count == 0 &&
+                run.CurrentMapPointHistoryEntry!.GetEntry(run.Players.Single().NetId).BlitzMerchantChoices.Count == 6,
+                "Leaving the loot kept a merchant session or duplicated history");
+        });
+        Console.WriteLine("Merchant challenge: sale cycle, saved stock, victory loot and clean departure");
+        CheckLoot();
+    }
+
+    private static void CheckMerchantScaling()
+    {
+        var acts = new[]
+        {
+            (Hp: 96, ToughHp: 106, Sale: 10, Extra: 3, Block: 6, Change: 4, Energy: 1, Draw: 2),
+            (Hp: 145, ToughHp: 160, Sale: 14, Extra: 4, Block: 10, Change: 6, Energy: 1, Draw: 3),
+            (Hp: 230, ToughHp: 250, Sale: 18, Extra: 4, Block: 14, Change: 8, Energy: 2, Draw: 3)
+        };
+        var seenMoves = new HashSet<MoveState>(ReferenceEqualityComparer.Instance);
+        for (int ascension = 0; ascension <= 10; ascension++)
+        {
+            var run = CreateRun("1", ascension);
+            int bonus = ascension >= 9 ? 1 : 0;
+            for (int act = 0; act < acts.Length; act++)
+            {
+                var row = acts[act];
+                string label = $"Act {act + 1} A{ascension}";
+                var terms = MerchantTerms.For(act, ascension);
+                Check(terms.Hp == (ascension >= 8 ? row.ToughHp : row.Hp) &&
+                    terms.SaleDamage == row.Sale + 2 * bonus && terms.Surcharge == (ascension >= 9 ? 4 : row.Extra) &&
+                    terms.Block == row.Block && terms.ChangeDamage == row.Change + bonus &&
+                    terms.Energy == row.Energy && terms.Draw == row.Draw, $"{label}: incorrect merchant terms {terms}");
+
+                run.CurrentActIndex = act;
+                var moves = CheckMerchantMoves(run, MerchantChallenge.CreateCombat(run));
+                Check(moves.All(seenMoves.Add), $"{label}: merchant move state was reused across encounters");
+            }
+            Check(MerchantTerms.For(-1, ascension) == MerchantTerms.For(0, ascension) &&
+                MerchantTerms.For(3, ascension) == MerchantTerms.For(2, ascension),
+                $"A{ascension}: out-of-range acts should use the nearest merchant terms");
+        }
+        Console.WriteLine("Merchant combat: 3 acts x A0-A10, HP, intents, stun, extra turns, repeated and automatic plays, surcharge cap and Strength cleanup");
+    }
+
+    private static MoveState[] CheckMerchantMoves(RunState run, CombatRoom combat)
+    {
+        // Native turn hooks and attack previews need a local player in this combat.
+        var hero = run.Players.Single();
+        var previousId = LocalContext.NetId;
+        var previousCombatId = hero.Creature.CombatId;
+        var previousState = hero.PlayerCombatState;
+        // Without a turn state the engine skips combat hooks. Use the native
+        // starting state without starting the action queue or the scene loop.
+        var manager = CombatManager.Instance;
+        var turn = AccessTools.Field(typeof(CombatManager), "_turnState");
+        var previousTurn = turn.GetValue(manager);
+        combat.CombatState.AddPlayer(hero);
+        try
+        {
+            turn.SetValue(manager, Activator.CreateInstance(turn.FieldType, combat.CombatState));
+            LocalContext.NetId = hero.NetId;
+            hero.ResetCombatState();
+            return CheckMerchantCycle(run, combat);
+        }
+        finally
+        {
+            turn.SetValue(manager, previousTurn);
+            LocalContext.NetId = previousId;
+            combat.CombatState.RemoveCreature(hero.Creature);
+            hero.Creature.CombatId = previousCombatId;
+            Set(hero, "<PlayerCombatState>k__BackingField", previousState);
+            manager.History.Clear();
+        }
+    }
+
+    private static MoveState[] CheckMerchantCycle(RunState run, CombatRoom combat)
+    {
+        var encounter = combat.Encounter;
+        var canonical = encounter.AllPossibleMonsters.Single();
+        var assets = canonical.AssetPaths.ToHashSet();
+        encounter.GenerateMonstersWithSlots(run);
+        var (merchant, slot) = encounter.MonstersWithSlots.Single();
+        Check(merchant is WanderingMerchantMonster { IsMutable: true } && merchant.CanonicalInstance == canonical &&
+            assets.Contains(MerchantVisuals.SkeletonPath) && merchant.AssetPaths.Contains(MerchantVisuals.SkeletonPath),
+            "The wandering merchant needs its own mutable model and preloadable visuals");
+
+        var terms = MerchantTerms.For(run.CurrentActIndex, run.AscensionLevel);
+        var enemy = combat.CombatState.CreateCreature(merchant, CombatSide.Enemy, slot);
+        combat.CombatState.AddCreature(enemy);
+        merchant.SetUpForCombat();
+        var machine = merchant.MoveStateMachine!;
+        var moves = machine.States.Values.OfType<MoveState>().ToArray();
+        string label = $"Act {run.CurrentActIndex + 1} A{run.AscensionLevel}";
+        Check(enemy.Monster == merchant && enemy.CurrentHp == terms.Hp && enemy.MaxHp == terms.Hp,
+            $"{label}: wrong initial merchant HP");
+        Check(moves.Length == 3 && moves.SelectMany(m => m.Intents).SelectMany(i => i.AssetPaths).All(assets.Contains),
+            $"{label}: expected three moves with all intent assets available before spawning");
+
+        // Advance the native state machine without playing animations or executing attacks.
+        var player = run.Players.Single().Creature;
+        merchant.RollMove([player]);
+        void Advance()
+        {
+            machine.OnMovePerformed(merchant.NextMove);
+            merchant.RollMove([player]);
+        }
+        var opener = merchant.NextMove;
+        Check(opener is { StateId: "CHANGE_MOVE", Intents: [MultiAttackIntent { Repeats: 3 } change,
+                WanderingMerchantMonster.SaleDebuffIntent { IntentType: IntentType.Debuff } warning] } &&
+            warning.GetAnimation([player], enemy) == new DebuffIntent(false).GetAnimation([player], enemy) &&
+            change.DamageCalc?.Invoke() == terms.ChangeDamage && !player.HasPower<FirstThreeFreePower>() &&
+            !enemy.HasPower<FirstThreeFreePower>(),
+            $"{label}: the opening attack must announce a future sale");
+
+        // Apply the buff at the end of Change, then cross the enemy/player
+        // boundary. It must survive that boundary without paying out early.
+        var hero = run.Players.Single();
+        var state = combat.CombatState;
+        FirstThreeFreePower GiveChange()
+        {
+            state.CurrentSide = CombatSide.Enemy;
+            var tag = PowerCmd.Apply<FirstThreeFreePower>(new ThrowingPlayerChoiceContext(), player,
+                MerchantTerms.FreeCards, enemy, null).GetAwaiter().GetResult()
+                ?? throw new InvalidOperationException($"{label}: player did not receive the sale");
+            Hook.AfterSideTurnEnd(state, CombatSide.Enemy, [enemy]).GetAwaiter().GetResult();
+            Check(player.GetPower<FirstThreeFreePower>() == tag && tag.Applier == enemy &&
+                !enemy.HasPower<FirstThreeFreePower>() && tag.DisplayAmount == 3 && tag.CardsPlayed == 0 &&
+                tag.Type == PowerType.Buff && tag.StackType == PowerStackType.Counter &&
+                tag.ModifyHandDraw(hero, 5) == 5, $"{label}: sale started or expired during Change");
+            Advance();
+            Check(merchant.NextMove is { StateId: "SALE_MOVE", Intents: [SingleAttackIntent sale] } &&
+                sale.DamageCalc?.Invoke() == terms.SaleDamage, $"{label}: wrong sale attack");
+            return tag;
+        }
+
+        void StartPlayerTurn(bool expectBonus)
+        {
+            state.CurrentSide = CombatSide.Player;
+            int energy = hero.PlayerCombatState!.Energy;
+            Hook.AfterEnergyReset(state, hero).GetAwaiter().GetResult();
+            decimal draw = Hook.ModifyHandDraw(state, hero, 5, out _);
+            Check(hero.PlayerCombatState.Energy == energy + (expectBonus ? terms.Energy : 0) &&
+                draw == 5 + (expectBonus ? terms.Draw : 0),
+                $"{label}: incorrect sale energy or draw during {merchant.NextMove.StateId} (bonus expected: {expectBonus})");
+        }
+
+        var offer = GiveChange();
+        // A previous Restock may already have granted permanent Strength.
+        const int permanent = 1;
+        ModelDb.Power<StrengthPower>().ToMutable(0).ApplyInternal(enemy, permanent, true);
+        var attack = (SingleAttackIntent)merchant.NextMove.Intents.Single();
+        void Play(int index = 0, bool automatic = false)
+        {
+            offer.BeforeCardPlayed(new CardPlay
+            {
+                Player = hero, Card = hero.Deck.Cards.First(), Target = enemy,
+                Resources = default, ResultPile = PileType.Discard,
+                IsAutoPlay = automatic, PlayIndex = index, PlayCount = automatic ? 2 : 1
+            }).GetAwaiter().GetResult();
+        }
+        Play();
+        Check(offer.CardsPlayed == 0, $"{label}: an enemy-side play counted towards the sale");
+        StartPlayerTurn(expectBonus: true);
+        // Stun replaces the intent. Further plays, including those on an extra
+        // turn, still count until the merchant spends his turn stunned.
+        for (int i = 0; i < 3; i++) Play();
+        CreatureCmd.Stun(enemy).GetAwaiter().GetResult();
+        Check(merchant.NextMove.StateId == "STUNNED", $"{label}: stun did not interrupt the sale attack");
+        Play();
+        Check(offer.CardsPlayed == 4 && enemy.GetPowerAmount<SaleStrengthPower>() == terms.Surcharge,
+            $"{label}: stun stopped the sale counter or surcharge");
+        Hook.AfterSideTurnEnd(state, CombatSide.Player, [player]).GetAwaiter().GetResult();
+        StartPlayerTurn(expectBonus: false);
+        Play();
+        Check(player.GetPower<FirstThreeFreePower>() == offer && offer.CardsPlayed == 5 &&
+            enemy.GetPowerAmount<StrengthPower>() == permanent + 2 * terms.Surcharge,
+            $"{label}: extra turn reset the stunned merchant's sale");
+        Hook.AfterSideTurnEnd(state, CombatSide.Player, [player]).GetAwaiter().GetResult();
+        state.CurrentSide = CombatSide.Enemy;
+        merchant.NextMove.PerformMove([player]).GetAwaiter().GetResult();
+        Hook.AfterSideTurnEnd(state, CombatSide.Enemy, [enemy]).GetAwaiter().GetResult();
+        Check(!player.HasPower<FirstThreeFreePower>() && !enemy.HasPower<SaleStrengthPower>() &&
+            enemy.GetPowerAmount<StrengthPower>() == permanent, $"{label}: sale survived the stunned turn");
+        Advance();
+        StartPlayerTurn(expectBonus: false);
+        Check(merchant.NextMove.StateId == "SALE_MOVE" && !player.HasPower<FirstThreeFreePower>() &&
+            attack.GetTotalDamage([player], enemy) == terms.SaleDamage + permanent,
+            $"{label}: resumed attack should have no tag or surcharge");
+        Advance();
+        Check(merchant.NextMove.StateId == "RESTOCK_MOVE", $"{label}: resumed attack did not lead to Restock");
+        Advance();
+        Check(merchant.NextMove == opener, $"{label}: no Change after interrupted sale");
+
+        offer = GiveChange();
+        StartPlayerTurn(expectBonus: true);
+        int[] charges = [0, 0, 0, 0, 1, 2, 3, 3];
+        int previousDamage = 0;
+        for (int cards = 0; cards < charges.Length; cards++)
+        {
+            // An automatic play and its repeat straddle the free/paid boundary.
+            if (cards is 3 or 4) Play(cards - 3, automatic: true);
+            else if (cards > 0) Play();
+            int temporary = charges[cards] * terms.Surcharge;
+            Check(offer.DisplayAmount == Math.Max(0, 3 - cards) && offer.CardsPlayed == Math.Min(cards, 6),
+                $"{label}: wrong sale counter after {cards} cards");
+            Check(!player.HasPower<SaleStrengthPower>() && enemy.GetPowerAmount<SaleStrengthPower>() == temporary &&
+                enemy.GetPowerAmount<StrengthPower>() == permanent + temporary,
+                $"{label}: wrong temporary or total Strength after {cards} cards");
+            int damage = attack.GetTotalDamage([player], enemy);
+            Check(attack.DamageCalc?.Invoke() == terms.SaleDamage && damage == terms.SaleDamage + permanent + temporary,
+                $"{label}: Strength must modify the base attack exactly once after {cards} cards");
+            if (cards >= 4)
+                Check(damage - 5 < previousDamage, $"{label}: a 5-Block Defend must still mitigate damage on play {cards}");
+            previousDamage = damage;
+        }
+        Hook.AfterSideTurnEnd(state, CombatSide.Player, [player]).GetAwaiter().GetResult();
+        state.CurrentSide = CombatSide.Enemy;
+        Check(player.GetPower<FirstThreeFreePower>() == offer &&
+            enemy.GetPower<SaleStrengthPower>() is { IsVisible: false } bonus && bonus.Amount == 3 * terms.Surcharge &&
+            enemy.GetPower<StrengthPower>() is { IsVisible: true } strength && strength.Amount == permanent + bonus.Amount &&
+            attack.GetTotalDamage([player], enemy) == terms.SaleDamage + strength.Amount,
+            $"{label}: the player turn ended without the expected Strength for the sale attack");
+        Hook.AfterSideTurnEnd(state, CombatSide.Enemy, [enemy]).GetAwaiter().GetResult();
+        Check(!enemy.HasPower<SaleStrengthPower>() && enemy.GetPowerAmount<StrengthPower>() == permanent,
+            $"{label}: the merchant turn must remove only the sale's temporary Strength");
+        Advance();
+        state.CurrentSide = CombatSide.Player;
+        Check(!player.HasPower<FirstThreeFreePower>() && offer.ModifyHandDraw(hero, 5) == 5,
+            $"{label}: sale carried over to restock");
+        Check(merchant.NextMove is { StateId: "RESTOCK_MOVE", Intents: [DefendIntent, BuffIntent] },
+            $"{label}: the merchant should restock after the sale");
+        Advance();
+        Check(merchant.NextMove == opener && !player.HasPower<FirstThreeFreePower>() &&
+            attack.DamageCalc?.Invoke() == terms.SaleDamage, $"{label}: wrong return to Change");
+        return moves;
+    }
 
     private static (MerchantRoom, MerchantInventory) EnterMerchant(RunState run, MerchantSynchronizer sync)
     {

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -33,14 +34,14 @@ internal static class BlitzStock
     // Do not keep the old player or the old synchronizer alive in that case.
     private static readonly ConditionalWeakTable<PlayerRngSet, Session> Sessions = new();
 
-    internal static MerchantInventory Open(Player player, StockState state, string seed)
+    internal static MerchantInventory Open(Player player, StockState state, string seed, bool loot = false)
     {
         var sync = RunManager.Instance.MerchantSynchronizer;
         if (Sessions.TryGetValue(player.PlayerRng, out var old))
         {
             if (ReferenceEquals(old.Sync, sync) && ReferenceEquals(old.Player, player))
             {
-                if (ReferenceEquals(old.State, state) && old.IsBound)
+                if (ReferenceEquals(old.State, state) && old.Loot == loot && old.IsBound)
                     return old.Inventory;
                 throw new InvalidOperationException("Another travelling shop is still open.");
             }
@@ -50,8 +51,8 @@ internal static class BlitzStock
         if (player.RunState.Players.Count != 1 || Inventories(sync).Count != 0)
             throw new InvalidOperationException("A travelling shop needs an idle single-player merchant session.");
 
-        var inventory = Create(player, state, seed);
-        var session = new Session(player, state, inventory, sync, seed);
+        var inventory = Create(player, state, seed, loot);
+        var session = new Session(player, state, inventory, sync, seed, loot);
         try
         {
             // Supplying the shelf skips the normal shop roll but still initializes
@@ -81,7 +82,18 @@ internal static class BlitzStock
         finally { s.Unbind(); }
     }
 
-    private static MerchantInventory Create(Player player, StockState state, string seed)
+    internal static bool IsLoot(BlitzMerchantEntry entry) =>
+        Sessions.TryGetValue(entry.Player.PlayerRng, out var s) && s.Loot && s.Inventory.BlitzEntries.Contains(entry);
+
+    internal static bool IsLoot([NotNullWhen(true)] MerchantInventory? inventory) =>
+        inventory != null && Sessions.TryGetValue(inventory.Player.PlayerRng, out var s)
+        && s.Loot && ReferenceEquals(s.Inventory, inventory);
+
+    // Include disabled services that may acquire a valid target later.
+    private static int Unclaimed(MerchantInventory inventory) =>
+        inventory.BlitzEntries.Count(e => e.Status != BlitzMerchantEntry.BlitzEntryStatus.Used);
+
+    private static MerchantInventory Create(Player player, StockState state, string seed, bool loot)
     {
         // Both the native factory and a few individual constructors roll Shops.
         // Keep this scope synchronous and restore the exact state even on failure.
@@ -91,7 +103,7 @@ internal static class BlitzStock
         {
             shops.LoadFromSerializable(new Rng(player.PlayerRng.Seed, $"WanderingMerchant/stock/{seed}").ToSerializable());
             MerchantInventory inventory;
-            if (state.Items.Count == 0)
+            if (!loot && state.Items.Count == 0)
             {
                 inventory = MerchantInventory.CreateForBlitzMerchant(player);
                 state.Items = inventory.BlitzEntries.Select(Describe).ToList();
@@ -105,7 +117,7 @@ internal static class BlitzStock
                 inventory.Setup();
             }
 
-            // MerchantInventory.Setup only grants default choices in GameMode.Blitz.
+            if (loot) state.Remaining = Unclaimed(inventory);
             inventory.BlitzChoicesRemaining = Math.Clamp(state.Remaining, 0, inventory.BlitzEntries.Count);
             RefreshAvailability(inventory, state);
             return inventory;
@@ -178,12 +190,13 @@ internal static class BlitzStock
     }
 
     private sealed class Session(Player player, StockState state, MerchantInventory inventory,
-        MerchantSynchronizer sync, string seed)
+        MerchantSynchronizer sync, string seed, bool loot)
     {
         internal Player Player => player;
         internal StockState State => state;
         internal MerchantInventory Inventory => inventory;
         internal MerchantSynchronizer Sync => sync;
+        internal bool Loot => loot;
         internal bool IsBound => Inventories(sync) is [var current] && ReferenceEquals(current, inventory);
         private readonly int _removals = player.ExtraFields.CardShopRemovalsUsed;
         internal Rng RewardRng { get; private set; } = RewardStream(player, state, seed);
@@ -195,6 +208,16 @@ internal static class BlitzStock
 
         internal void Purchased(PurchaseStatus _, MerchantEntry entry)
         {
+            // Closing the stall at the start of combat recorded all six offers.
+            // Native selection appends the picked record, replacing the old skip.
+            if (loot && entry is BlitzMerchantEntry item)
+            {
+                player.RunState.CurrentMapPointHistoryEntry?.GetEntry(player.NetId).BlitzMerchantChoices
+                    .RemoveAll(c => !c.wasPicked && c.Type == item.MerchantEntryType);
+                // Two More Choices still grants its bonus and curse. Discard
+                // surplus choices once every remaining offer is covered.
+                inventory.BlitzChoicesRemaining = Unclaimed(inventory);
+            }
             if (entry is BlitzMerchantCardRemovalEntry && player.ExtraFields.CardShopRemovalsUsed == _removals + 1)
                 player.ExtraFields.CardShopRemovalsUsed = _removals;
             Capture();
@@ -208,7 +231,10 @@ internal static class BlitzStock
         {
             state.Remaining = inventory.BlitzChoicesRemaining;
             for (int i = 0; i < inventory.BlitzEntries.Count; i++)
-                state.Items[i].Used = inventory.BlitzEntries[i].Status == BlitzMerchantEntry.BlitzEntryStatus.Used;
+            {
+                var entry = inventory.BlitzEntries[i];
+                state.Items[i].Used = entry.Status == BlitzMerchantEntry.BlitzEntryStatus.Used;
+            }
         }
 
         internal void Unbind()

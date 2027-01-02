@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>0.2.3</Version>
+    <Version>0.3.0-beta.1</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Authors>Will</Authors>
     <Copyright>Copyright (c) 2027 Will</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -10,11 +11,14 @@
   <ItemGroup>
     <Compile Include="src/**/*.cs" />
     <EmbeddedResource Include="src/Map/MerchantPortrait.svg" LogicalName="MerchantPortrait.svg" />
+    <EmbeddedResource Include="src/Combat/FoldedSleeves.svg" LogicalName="FoldedSleeves.svg" />
+    <EmbeddedResource Include="src/Combat/SaleIcon.svg" LogicalName="SaleIcon.svg" />
     <InternalsVisibleTo Include="WanderingMerchant.Verify" />
   </ItemGroup>
   <Target Name="PackageMod" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
     <PropertyGroup>
-      <ModDir Condition="'$(WanderingMerchantStage)' == ''">$(MSBuildProjectDirectory)/dist/WanderingMerchant</ModDir>
+      <ModDir>$(MSBuildProjectDirectory)/dist/WanderingMerchant</ModDir>
+      <ModDir Condition="$(Version.Contains('-'))">$(MSBuildProjectDirectory)/dist/preview/WanderingMerchant</ModDir>
       <ModDir Condition="'$(WanderingMerchantStage)' != ''">$(WanderingMerchantStage)</ModDir>
     </PropertyGroup>
     <MakeDir Directories="$(ModDir)" />
