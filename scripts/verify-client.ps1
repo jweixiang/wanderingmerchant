@@ -2,12 +2,13 @@
 [CmdletBinding()]
 param(
     [switch]$Render,
-    [string]$Package = "$PSScriptRoot/../dist/WanderingMerchant-0.2.2.zip",
+    [string]$Package = "$PSScriptRoot/../dist/WanderingMerchant-0.2.3.zip",
     [switch]$SkipTutorial,
     [switch]$OpenFromTip,
     [switch]$CheckRestart,
     [string]$GameDir = $(if ($env:STS2_DIR) { Split-Path -Parent $env:STS2_DIR } else { 'E:\Steam\steamapps\common\Slay the Spire 2' }),
-    [ValidateRange(1, 3600)][int]$TimeoutSeconds = 180
+    [ValidateRange(1, 3600)][int]$TimeoutSeconds = 180,
+    [switch]$Dread
 )
 
 $ErrorActionPreference = 'Stop'
@@ -46,6 +47,7 @@ Write-Output "Evidence: $evidence"
 
 $client = $null
 $previousCase = $env:WM_TUTORIAL_CASE
+$previousMode = $env:WM_GAME_MODE
 $linked = $started = $false
 $result = [ordered]@{ passed = $false; render = $Render.IsPresent; exitCode = $null; timedOut = $false }
 try {
@@ -101,6 +103,8 @@ driver/driver="Dummy"
     [void](New-Item -Path $link -ItemType Junction -Target $profile)
     $linked = $true
 
+    $result.gameMode = if ($Dread) { 'Dread' } else { 'Standard' }
+    $env:WM_GAME_MODE = $result.gameMode
     $result.tutorial = if ($SkipTutorial) { 'skip' } elseif ($OpenFromTip) { 'merchant' } else { 'accept' }
     $cases = @($result.tutorial)
     if ($CheckRestart) { $cases += 'resume' }
@@ -134,6 +138,7 @@ driver/driver="Dummy"
     $result.passed = $true
 } finally {
     $env:WM_TUTORIAL_CASE = $previousCase
+    $env:WM_GAME_MODE = $previousMode
     if ($client -and !$client.HasExited) {
         $client.Kill($true)
         [void]$client.WaitForExit(10000)

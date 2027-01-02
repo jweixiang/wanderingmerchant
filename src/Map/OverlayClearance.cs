@@ -4,9 +4,11 @@ using MegaCrit.Sts2.Core.Map;
 namespace WanderingMerchant;
 
 // Local display measurements for v0.115.0. The same obstacles apply to the ink and to
-// every possible position of the bag, including when the player misses a stop.
+// every possible position of the portrait, including when the player misses a stop.
 internal sealed class OverlayClearance
 {
+    // A portrait takes the place of the numbered stall when the merchant is met.
+    internal const int MarkerRadius = 22;
     private readonly Vector2[] _rooms;
     private readonly Rect2[] _icons;
     private const float RoomGap = 44.01f;
@@ -59,7 +61,9 @@ internal sealed class OverlayClearance
     private static bool Overlaps(Vector2 point, Rect2 box, float radius) =>
         point.DistanceSquaredTo(point.Clamp(box.Position, box.End)) <= radius * radius;
 
-    internal bool Fits(Vector2 point, float radius)
+    internal bool FitsMarker(Vector2 point) => Fits(point, MarkerRadius);
+
+    private bool Fits(Vector2 point, float radius)
     {
         foreach (var room in _rooms)
             if (point.DistanceSquaredTo(room) < RoomGap * RoomGap) return false;
@@ -72,7 +76,7 @@ internal sealed class OverlayClearance
     {
         bool Safe(Vector2 badge)
         {
-            if (!Fits(badge, 22) || (row.Length > 1 && !Fits(badge + MapOverlayPath.MissedBagOffset, 18)))
+            if (!FitsMarker(badge) || (row.Length > 1 && !FitsMarker(badge + MapOverlayPath.MissedPortraitOffset)))
                 return false;
             var tail = MapOverlayPath.LinkStart(room, badge);
             return !_icons.Any(box => Crosses(tail, badge, box, 1.5f));
@@ -91,11 +95,11 @@ internal sealed class OverlayClearance
         }
         // On the Golden Path a lone room can be sandwiched between two chests.
         // Fit the badge precisely in the gap, or just outside the chests if the
-        // gap is narrower than the badge itself. This lane has no missed-stop bag.
+        // gap is narrower than the badge itself. This lane has no missed-stop portrait.
         if (row.Length == 1)
         {
             foreach (var box in _icons)
-            foreach (var y in new[] { box.Position.Y - 22.2f, box.End.Y + 22.2f })
+            foreach (var y in new[] { box.Position.Y - (MarkerRadius + .2f), box.End.Y + (MarkerRadius + .2f) })
             foreach (float x in offsets)
             {
                 var badge = new Vector2(room.X + x, y);
@@ -115,22 +119,23 @@ internal sealed class OverlayClearance
 
     internal Vector2 Entrance(Vector2 edge, Vector2 next, Vector2[]? starts, Vector2[] firstRow)
     {
-        bool Safe(Vector2 bag)
+        bool Safe(Vector2 portrait)
         {
-            if (!Fits(bag, 18) || !Clear(bag, next)) return false;
+            if (!FitsMarker(portrait) || !Clear(portrait, next)) return false;
             foreach (var room in firstRow)
             {
                 var icon = new Rect2(room - Vector2.One * 41.31f, Vector2.One * 82.62f);
-                if (Overlaps(bag, icon, 28) || Crosses(bag, next, icon, Stroke)) return false;
+                if (Overlaps(portrait, icon, 28) || Crosses(portrait, next, icon, Stroke)) return false;
             }
             if (starts == null) return true;
             foreach (var origin in starts)
             {
                 // AncientMapPoint is 208 square, enlarged to 110% on hover.
                 var ancient = new Rect2(origin - Vector2.One * 114.4f, Vector2.One * 228.8f);
-                if (Overlaps(bag, ancient, 28) || Crosses(bag, next, ancient, Stroke + 8)) return false;
+                if (Overlaps(portrait, ancient, 28) || Crosses(portrait, next, ancient, Stroke + 8)) return false;
                 // A rotated 16px player dot, with ±3px jitter on both axes, fits in radius 16.
-                if (firstRow.Any(room => DistanceSquared(bag, origin, room) < 34 * 34))
+                const int gap = MarkerRadius + 16;
+                if (firstRow.Any(room => DistanceSquared(portrait, origin, room) < gap * gap))
                     return false;
             }
             return true;

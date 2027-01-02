@@ -1,6 +1,6 @@
 # The Wandering Merchant
 
-**v0.2.2** · Slay the Spire 2 for Windows v0.115.0
+**v0.2.3** · Slay the Spire 2 for Windows v0.115.0
 
 By Will · [MIT License](LICENSE)
 
@@ -8,14 +8,14 @@ By Will · [MIT License](LICENSE)
 
 > The Merchant is weird. And now he's found a map.
 
-The Blitz Merchant has set up shop in single-player Standard runs of *Slay the Spire 2*. He marks up to three stops each act. **You can meet him only once per act, at the first stop you reach.** You start with three picks from six offers. None costs gold, but one adds a Curse to your deck.
+The Blitz Merchant has set up shop in single-player Standard and Dread runs of *Slay the Spire 2*. He marks up to three stops each act. **You can meet him only once per act, at the first stop you reach.** You start with three picks from six offers. None costs gold, but one adds a Curse to your deck.
 
-This unofficial mod also works in custom Standard runs. It adds no stops in multiplayer, Daily Challenges, Dread or Blitz. The mod manifest lists `0.115.0` as the minimum game version.
+This unofficial mod also works in custom runs of both modes. It adds no stops in multiplayer, Daily Challenges or Blitz. The mod manifest lists `0.115.0` as the minimum game version.
 
 ## Installation
 
 1. Quit the game. Open the game’s installation folder and create a `mods` folder if it’s missing.
-2. Extract the entire `WanderingMerchant` folder from `WanderingMerchant-0.2.2.zip` into `mods`.
+2. Extract the entire `WanderingMerchant` folder from `WanderingMerchant-0.2.3.zip` into `mods`.
 3. Check that the DLL and JSON files sit together as shown below. Start the game and enable The Wandering Merchant in the mod list.
 
 ```text
@@ -41,7 +41,7 @@ To meet the merchant at the third stop, take a route that skips the first two. A
 
 | Map marker | What it means |
 | --- | --- |
-| Money bag and dashed line | The bag shows where the merchant is. Only he can travel along the dashed line. |
+| Portrait and dashed line | The portrait shows where the merchant is. Only he can travel along the dashed line. |
 | Lit number | You can still make this your first stop. Hover to see its status and how many floors away it is. |
 | “Off-path move required” | You can’t make this your first stop by following ordinary connections alone. |
 
@@ -54,7 +54,7 @@ On a branching map, the merchant uses the seed to plan one, two or three stops, 
 
 ## At the stall
 
-Click the merchant to browse. Close the shop and click **Proceed** in the lower right to keep climbing. You can also leave without browsing. The top bar and run history show a shop. Your run stays in Standard mode.
+Click the merchant to browse. Close the shop and click **Proceed** in the lower right to keep climbing. You can also leave without browsing. The top bar and run history show a shop. Visiting the merchant preserves your game mode and, in Dread, the act’s Dominion.
 
 The merchant has five regular offers and one cursed offer. You can take each only once. If you close the shop and reopen it, the offers and your remaining picks stay the same.
 
@@ -77,8 +77,6 @@ Browsing leaves the relic pools alone. Once you choose a relic offer, the game d
 
 The mod reconstructs visits from the seed, act, map and route you took. It keeps the offers and picks in memory. **Only the game’s own saves are supported.** Avoid using another mod to force a save inside the shop after a purchase. Reloading that save can keep the purchase while resetting the offers and picks.
 
-In Acts 2 and 3 of a custom Standard run, the merchant uses the map seed that `StitchtheSpire2` confirms for that act to plan his route. The stock depends on both that seed and your character’s random number stream for the run. This works for full splices and map-only replacements. The mod falls back to the opening seed if Stitch is absent, the seed is blank, the interface is unavailable or the save can’t be matched.
-
 ## Build and test
 
 Install the .NET 9 SDK on Windows and open PowerShell in the project root. Set `STS2_DIR` to the folder containing `sts2.dll`, `GodotSharp.dll` and `0Harmony.dll`.
@@ -92,8 +90,9 @@ $env:STS2_DIR = 'E:\Steam\steamapps\common\Slay the Spire 2\data_sts2_windows_x8
 | Build into `dist/WanderingMerchant/` without creating a ZIP | `dotnet build WanderingMerchant.csproj -c Release` |
 | Run the offline suite and check maps for 10 seeds | `dotnet run --project tests/Verify -c Release -- 10` |
 | Reproduce seed `12`. Add `-SpoilsMap` to check only Act 2 with Spoils Map | `./scripts/verify-maps.ps1 -Seed '12' -Ascension 0` |
-| Rebuild, verify, create `dist/WanderingMerchant-0.2.2.zip` and replay routes using the packaged DLL | `./scripts/package.ps1 -Seeds 10` |
+| Rebuild, verify, create `dist/WanderingMerchant-0.2.3.zip` and replay routes using the packaged DLL | `./scripts/package.ps1 -Seeds 10` |
 | Test the ZIP in an isolated copy of the game. Add `-Render` to save screenshots | `./scripts/verify-client.ps1` |
+| Test shop entry, purchases and reloads in single-player Dread at Ascension 10 | `./scripts/verify-client.ps1 -Dread` |
 | Decline the tutorial and verify it stays off after restarting the client | `./scripts/verify-client.ps1 -SkipTutorial -CheckRestart` |
 
 A successful offline run prints `PASS` and exits with code 0. The client test needs PowerShell 7 and about 4 GB of temporary space. Check `passed` in `tmp/client-smoke-<id>/evidence/result.json` for the result. Keep the `MerchantQA` test driver out of your regular game installation.

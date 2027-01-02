@@ -172,12 +172,12 @@ internal static partial class Program
 
     private static string CanonicalSeed(string raw) => SeedHelper.CanonicalizeSeed(raw);
 
-    private static RunState NewRun(string seed, int ascension, ModifierModel[] modifiers)
+    private static RunState NewRun(string seed, int ascension, ModifierModel[] modifiers, GameMode mode = GameMode.Standard)
     {
         var rng = new Rng(StringHelper.GetDeterministicHashCode(seed), "act_selection");
         var acts = ActModel.GetRandomList(rng, UnlockState.all, false).Select(a => a.ToMutable()).ToList();
         return RunState.CreateForNewRun(modifiers: modifiers, players: [Player.CreateForNewRun<Ironclad>(UnlockState.all, 1)],
-            seed: seed, acts: acts, gameMode: GameMode.Standard, isCustom: modifiers.Length > 0, ascensionLevel: ascension);
+            seed: seed, acts: acts, gameMode: mode, isCustom: modifiers.Length > 0, ascensionLevel: ascension);
     }
 
     private static RunState CreateRun(string seed, int ascension = 0, params ModifierModel[] modifiers)

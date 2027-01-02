@@ -9,7 +9,8 @@ namespace WanderingMerchant;
 internal static class MapOverlay
 {
     private const string LayerName = "WanderingMerchantRoute";
-    private const int BagRadius = 18;
+    private const int MarkerRadius = OverlayClearance.MarkerRadius;
+    private static readonly Lazy<Texture2D?> Portrait = new(LoadPortrait);
     private static readonly Color Ink = new("39251e");
     private static readonly Color Gold = new("ffd277");
     private static readonly Color Dim = new("b6afa4");
@@ -56,41 +57,41 @@ internal static class MapOverlay
         }
     }
 
-    internal static (int Row, Vector2 Center) Bag(MapDisplay data, MapOverlayPath path)
+    internal static (int Row, Vector2 Center) MerchantPosition(MapDisplay data, MapOverlayPath path)
     {
         int row = data.Met?.row ?? data.Current?.row ?? 0;
         var center = path.Positions[row];
-        // Keep the grey stall visible underneath the bag when bypassing a stop.
+        // Keep the grey stall visible underneath the portrait when bypassing a stop.
         if (data.Met == null && data.Stops.Any(c => c.row == row))
-            center += MapOverlayPath.MissedBagOffset;
+            center += MapOverlayPath.MissedPortraitOffset;
         return (row, center);
     }
 
     internal static (int Row, Vector2 Center)? HitTest(MapDisplay data, MapOverlayPath path,
-        Dictionary<MapCoord, Vector2> centers, (int Row, Vector2 Center) bag, Vector2 mouse, DrawingMode mode)
+        Dictionary<MapCoord, Vector2> centers, (int Row, Vector2 Center) marker, Vector2 mouse, DrawingMode mode)
     {
         if (mode != DrawingMode.None || path.CoversIcon(mouse)) return null;
 
-        // The bag is drawn on top. The exposed part of a missed stall still has its own anchor.
-        float bagDistanceSquared = mouse.DistanceSquaredTo(bag.Center);
-        if (bagDistanceSquared <= BagRadius * BagRadius) return bag;
+        // The merchant is drawn on top. The exposed part of a missed stall still has its own anchor.
+        float distanceSquared = mouse.DistanceSquaredTo(marker.Center);
+        if (distanceSquared <= MarkerRadius * MarkerRadius) return marker;
         foreach (var stop in data.Stops)
         {
             var badge = path.Positions[stop.row];
             if (mouse.DistanceSquaredTo(badge) < 28 * 28 || mouse.DistanceSquaredTo(centers[stop]) < 38 * 38)
                 return (stop.row, badge);
         }
-        // Do not extend the bag's hover margin into an unrelated room's input area.
-        if (bagDistanceSquared >= 28 * 28) return null;
+        // Do not extend the portrait's hover margin into an unrelated room's input area.
+        if (distanceSquared >= 28 * 28) return null;
         foreach (var room in centers.Values)
             if (Math.Abs(room.X - mouse.X) <= 28 && Math.Abs(room.Y - mouse.Y) <= 28) return null;
-        return bag;
+        return marker;
     }
 
     private static void Attach(NMapScreen screen, Node2D layer, Font font, MapDisplay data, MapOverlayPath path,
         Dictionary<MapCoord, Vector2> centers, NMapPoint[] nodes, HashSet<MapCoord> markers)
     {
-        var bag = Bag(data, path);
+        var marker = MerchantPosition(data, path);
         int lastReachable = data.Reachable.Select(c => c.row).DefaultIfEmpty(0).Max();
         (int Row, Vector2 Center)? hovered = null;
 
@@ -114,7 +115,7 @@ internal static class MapOverlay
                 }
             }
             var hit = screen.IsOpen && layer.IsVisibleInTree() && !MerchantTutorial.IsShowing
-                ? HitTest(data, path, centers, bag, layer.GetLocalMousePosition(), screen.Drawings.GetLocalDrawingMode())
+                ? HitTest(data, path, centers, marker, layer.GetLocalMousePosition(), screen.Drawings.GetLocalDrawingMode())
                 : null;
             if (hovered == hit) return;
             hovered = hit;
@@ -127,7 +128,7 @@ internal static class MapOverlay
         {
             foreach (var leg in path.Legs)
             {
-                bool active = leg.Row > bag.Row && leg.Row <= lastReachable;
+                bool active = leg.Row > marker.Row && leg.Row <= lastReachable;
                 canvas.DrawDashedLine(leg.From, leg.To, new Color(Ink, active ? 0.9f : 0.45f), 5, 9, true, true);
                 canvas.DrawDashedLine(leg.From, leg.To, active ? Gold : Dim, 2.5f, 9, true, true);
             }
@@ -140,7 +141,7 @@ internal static class MapOverlay
                 canvas.DrawLine(MapOverlayPath.LinkStart(room, badge), badge, Ink, 3, true);
                 if (data.Met == null) DrawShop(canvas, font, badge, i + 1, reachable);
             }
-            DrawBag(canvas, bag.Center);
+            DrawPortrait(canvas, marker.Center);
         }
 
         layer.Draw += () =>
@@ -179,7 +180,7 @@ internal static class MapOverlay
     {
         Color fill = reachable ? Gold : Dim;
         Color edge = reachable ? Ink : new Color("5e5954");
-        layer.DrawCircle(p, 22, edge, true, -1, true);
+        layer.DrawCircle(p, MarkerRadius, edge, true, -1, true);
         layer.DrawCircle(p, 19, fill, true, -1, true);
         for (int i = -2; i <= 2; i++)
         {
@@ -191,14 +192,34 @@ internal static class MapOverlay
         layer.DrawString(font, p + new Vector2(-15, 14), number.ToString(), HorizontalAlignment.Center, 30, 19, edge);
     }
 
-    private static void DrawBag(Node2D layer, Vector2 p)
+    private static Texture2D? LoadPortrait()
     {
-        layer.DrawCircle(p, BagRadius, Ink, true, -1, true);
-        layer.DrawCircle(p, 15, Red, true, -1, true);
-        layer.DrawCircle(p + new Vector2(0, 3), 8, Gold, true, -1, true);
-        layer.DrawColoredPolygon([p + new Vector2(-6, -10), p + new Vector2(6, -10), p], Gold);
-        layer.DrawLine(p + new Vector2(-5, -4), p + new Vector2(5, -4), Ink, 2, true);
-        layer.DrawCircle(p + new Vector2(0, 3), 3, Red, false, 1.5f, true);
+        using var stream = typeof(MapOverlay).Assembly.GetManifestResourceStream("MerchantPortrait.svg");
+        using var reader = stream == null ? null : new StreamReader(stream);
+        using var image = new Image();
+        if (reader == null || image.LoadSvgFromString(reader.ReadToEnd(), 3) != Error.Ok)
+        {
+            ModLog.Warn("Could not load the merchant portrait. Drawing a simplified mask.");
+            return null;
+        }
+        image.Resize(MarkerRadius * 2, MarkerRadius * 2, Image.Interpolation.Lanczos);
+        return ImageTexture.CreateFromImage(image);
+    }
+
+    private static void DrawPortrait(Node2D layer, Vector2 p)
+    {
+        if (Portrait.Value is { } portrait)
+        {
+            var radius = Vector2.One * MarkerRadius;
+            layer.DrawTextureRect(portrait, new Rect2(p - radius, radius * 2), false);
+            return;
+        }
+
+        layer.DrawCircle(p, MarkerRadius, Ink, true, -1, true);
+        layer.DrawCircle(p, 19, new Color("304fbb"), true, -1, true);
+        layer.DrawCircle(p, 13, new Color("ffe7a5"), true, -1, true);
+        layer.DrawArc(p, 8, 2.5f, 4.6f, 12, new Color("49aaba"), 5, true);
+        layer.DrawArc(p, 8, -.7f, 1.2f, 12, Red, 3, true);
     }
 
     private static void DrawHint(Node2D layer, Font font, Vector2 point, string[] lines)

@@ -6,7 +6,7 @@ namespace WanderingMerchant;
 // All positions are local to TheMap/Points. Never add points or edges to the game's map.
 internal sealed class MapOverlayPath
 {
-    internal static readonly Vector2 MissedBagOffset = new(14, -18);
+    internal static readonly Vector2 MissedPortraitOffset = new(16, -24);
     internal Dictionary<int, Vector2> Positions { get; } = [];
     internal List<(int Row, Vector2 From, Vector2 To)> Legs { get; } = [];
     private readonly OverlayClearance _layout;
@@ -38,7 +38,7 @@ internal sealed class MapOverlayPath
         float edge = positions[data.Stops[0].row].X < (left + right) / 2 ? left : right;
         positions[0] = new Vector2(edge, rows[1].Average(p => p.Y) + 140);
 
-        // Every intermediate point doubles as the bag's position when the player reaches that floor.
+        // Every intermediate point doubles as the portrait's position when the player reaches that floor.
         int start = 0;
         foreach (var stop in data.Stops)
         {
@@ -50,7 +50,7 @@ internal sealed class MapOverlayPath
                 float x = gaps.Where(x => rows[r].All(p => Math.Abs(p.X - x) >= 61))
                     .MinBy(x => Math.Abs(x - target));
                 var point = new Vector2(x, rows[r].Average(p => p.Y));
-                positions[r] = Alternatives(point).First(p => layout.Fits(p, 18));
+                positions[r] = Alternatives(point).First(layout.FitsMarker);
             }
             start = stop.row;
         }
@@ -66,7 +66,7 @@ internal sealed class MapOverlayPath
             }
         }
 
-        // A marked room can close a gap on one side of a waypoint. Only move a bag
+        // A marked room can close a gap on one side of a waypoint. Only move a waypoint
         // if we can still reach both neighbours. The stalls stay fixed even after meeting.
         var lines = new Vector2[last + 1][];
         for (int r = 2; r <= last; r++)
@@ -76,17 +76,17 @@ internal sealed class MapOverlayPath
                 lines[r] = route;
                 continue;
             }
-            if (!MoveBag(r - 1) && !MoveBag(r))
+            if (!MoveWaypoint(r - 1) && !MoveWaypoint(r))
                 lines[r] = layout.Connect(positions[r - 1], positions[r], detour: true)
                     ?? throw new InvalidOperationException($"No safe merchant route to row {r}.");
         }
 
-        bool MoveBag(int row)
+        bool MoveWaypoint(int row)
         {
             if (data.Stops.Any(stop => stop.row == row)) return false;
             foreach (var point in Alternatives(positions[row]).Skip(1))
             {
-                if (!layout.Fits(point, 18)) continue;
+                if (!layout.FitsMarker(point)) continue;
                 var before = row > 1 ? layout.Connect(positions[row - 1], point) : null;
                 if (row > 1 && before == null) continue;
                 if (layout.Connect(point, positions[row + 1]) is not { } after) continue;

@@ -117,13 +117,13 @@ internal static partial class Program
             {
                 Current = row == 0 ? null : points.First(p => p.coord.row == row).coord
             };
-            var bag = MapOverlay.Bag(moving, trail);
-            Check(bag == (row, trail.Positions[row]), $"{label}: misplaced bag on floor {row}");
-            CheckDisc(bag.Center, 18, $"bag on floor {row}");
-            Check(MapOverlay.HitTest(moving, trail, centers, bag, bag.Center, DrawingMode.None) == bag &&
-                MapOverlay.HitTest(moving, trail, centers, bag, bag.Center, DrawingMode.Drawing) == null &&
-                MapOverlay.HitTest(moving, trail, centers, bag, bag.Center, DrawingMode.Erasing) == null,
-                $"{label}: wrong bag hover on floor {row}");
+            var portrait = MapOverlay.MerchantPosition(moving, trail);
+            Check(portrait == (row, trail.Positions[row]), $"{label}: misplaced portrait on floor {row}");
+            CheckDisc(portrait.Center, OverlayClearance.MarkerRadius, $"portrait on floor {row}");
+            Check(MapOverlay.HitTest(moving, trail, centers, portrait, portrait.Center, DrawingMode.None) == portrait &&
+                MapOverlay.HitTest(moving, trail, centers, portrait, portrait.Center, DrawingMode.Drawing) == null &&
+                MapOverlay.HitTest(moving, trail, centers, portrait, portrait.Center, DrawingMode.Erasing) == null,
+                $"{label}: wrong portrait hover on floor {row}");
             if (row == 0 && !mock) CheckEntrance(map.StartingMapPoint, moving, trail, centers, label);
         }
         Check(index == trail.Legs.Count, $"{label}: extra legs after final stop");
@@ -150,24 +150,30 @@ internal static partial class Program
             Check(parked.Positions.Count == 1 && parked.Legs.Count == 0 &&
                 parked.Positions.TryGetValue(stop.row, out var position) && position == badge,
                 $"{label}: merchant did not stay at {stop}");
-            Check(MapOverlay.Bag(met, parked) == (stop.row, badge), $"{label}: parked bag moved at {stop}");
+            var resting = MapOverlay.MerchantPosition(met, parked);
+            Check(resting == (stop.row, badge), $"{label}: parked portrait moved at {stop}");
+            CheckDisc(resting.Center, OverlayClearance.MarkerRadius, $"parked portrait at {stop}");
+            Check(MapOverlay.HitTest(met, parked, centers, resting, badge, DrawingMode.None) == resting &&
+                MapOverlay.HitTest(met, parked, centers, resting, badge, DrawingMode.Drawing) == null &&
+                MapOverlay.HitTest(met, parked, centers, resting, badge, DrawingMode.Erasing) == null,
+                $"{label}: wrong parked portrait hover at {stop}");
 
-            // Golden Compass has no parallel lane, so a missed-stop bag cannot occur.
+            // Golden Compass has no parallel lane, so a missed-stop portrait cannot occur.
             var bypass = points.FirstOrDefault(p => p.coord.row == stop.row && p.coord != stop);
             if (bypass == null) continue;
             var missed = data with { Current = bypass.coord, Reachable = [] };
-            var bag = MapOverlay.Bag(missed, trail);
-            Check(bag.Row == stop.row && bag.Center != badge, $"{label}: bag obscures missed stop {stop}");
-            CheckDisc(bag.Center, 18, $"missed bag at {stop}");
-            var mouse = bag.Center + new Vector2(0, -10);
-            Check(MapOverlay.HitTest(missed, trail, centers, bag, mouse, DrawingMode.None) == bag,
-                $"{label}: missed bag hover at {stop}");
-            var onBadge = badge + bag.Center.DirectionTo(badge) * 10;
-            Check(MapOverlay.HitTest(missed, trail, centers, bag, onBadge, DrawingMode.None) == (stop.row, badge) &&
-                MapOverlay.HitTest(missed, trail, centers, bag, room, DrawingMode.None) == (stop.row, badge),
+            var portrait = MapOverlay.MerchantPosition(missed, trail);
+            Check(portrait.Row == stop.row && portrait.Center.DistanceTo(badge) > OverlayClearance.MarkerRadius,
+                $"{label}: portrait obscures missed stop {stop}");
+            CheckDisc(portrait.Center, OverlayClearance.MarkerRadius, $"missed portrait at {stop}");
+            var mouse = portrait.Center + new Vector2(0, -10);
+            Check(MapOverlay.HitTest(missed, trail, centers, portrait, mouse, DrawingMode.None) == portrait,
+                $"{label}: missed portrait hover at {stop}");
+            Check(MapOverlay.HitTest(missed, trail, centers, portrait, badge, DrawingMode.None) == (stop.row, badge) &&
+                MapOverlay.HitTest(missed, trail, centers, portrait, room, DrawingMode.None) == (stop.row, badge),
                 $"{label}: lost badge or room hover at {stop}");
-            Check(MapOverlay.HitTest(missed, trail, centers, bag, mouse, DrawingMode.Drawing) == null &&
-                MapOverlay.HitTest(missed, trail, centers, bag, room, DrawingMode.Erasing) == null,
+            Check(MapOverlay.HitTest(missed, trail, centers, portrait, mouse, DrawingMode.Drawing) == null &&
+                MapOverlay.HitTest(missed, trail, centers, portrait, room, DrawingMode.Erasing) == null,
                 $"{label}: drawing tools showed a hint at {stop}");
         }
     }
@@ -175,14 +181,14 @@ internal static partial class Program
     private static void CheckEntrance(MapPoint start, MapDisplay data, MapOverlayPath trail,
         Dictionary<MapCoord, Vector2> centers, string label)
     {
-        var bag = MapOverlay.Bag(data, trail);
+        var portrait = MapOverlay.MerchantPosition(data, trail);
         var origin = centers[start.coord];
         float half = start.PointType == MapPointType.Ancient ? 104 * 1.1f : 28 * 1.45f;
         var hover = new Rect2(origin, Vector2.Zero).Grow(half);
-        Check(DiscClears(bag.Center, 18, hover), $"{label}: entrance bag overlaps hovered start");
-        var nearest = bag.Center.Clamp(hover.Position, hover.End);
-        Check(DiscClears(bag.Center, 28, hover) &&
-            MapOverlay.HitTest(data, trail, centers, bag, nearest, DrawingMode.None) == null,
+        Check(DiscClears(portrait.Center, OverlayClearance.MarkerRadius, hover), $"{label}: portrait overlaps hovered start");
+        var nearest = portrait.Center.Clamp(hover.Position, hover.End);
+        Check(DiscClears(portrait.Center, 28, hover) &&
+            MapOverlay.HitTest(data, trail, centers, portrait, nearest, DrawingMode.None) == null,
             $"{label}: entrance hint overlaps hovered start");
         foreach (var leg in trail.Legs)
             if (!StrokeClears(leg.From, leg.To, 2.5f, hover))
@@ -193,13 +199,14 @@ internal static partial class Program
             var room = centers[child.coord];
             // 56px rooms can grow to 145% and rotate by one degree on hover.
             var icon = new Rect2(room, Vector2.Zero).Grow(41.31f);
-            Check(DiscClears(bag.Center, 28, icon), $"{label}: entrance hint overlaps hovered room {child.coord}");
+            Check(DiscClears(portrait.Center, 28, icon), $"{label}: entrance hint overlaps hovered room {child.coord}");
             foreach (var leg in trail.Legs)
                 if (leg.Row == 1 && !StrokeClears(leg.From, leg.To, 2.5f, icon))
                     throw new InvalidOperationException($"{label}: first leg overlaps hovered room {child.coord}");
-            // A rotated and jittered map dot fits inside radius 16. Leave room for the 18px bag.
-            Check(SegmentDistanceSquared(bag.Center, origin, room) >= 34 * 34,
-                $"{label}: entrance bag overlaps player path to {child.coord}");
+            // Keep the full portrait clear of rotated and jittered player dots.
+            const int gap = OverlayClearance.MarkerRadius + 16;
+            Check(SegmentDistanceSquared(portrait.Center, origin, room) >= gap * gap,
+                $"{label}: portrait overlaps player path to {child.coord}");
         }
     }
 

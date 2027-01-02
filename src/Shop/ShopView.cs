@@ -22,15 +22,15 @@ internal static class ShopView
     internal static MerchantRoom Create(StockState stock, string seed) => new TravellingRoom(stock, seed);
 
     // MerchantRoom normally chooses both the stock and the scene by GameMode.
-    // Select its Blitz presentation for this room alone, keeping the standard run.
+    // Use the Blitz presentation for this room without changing the run's mode.
     private sealed class TravellingRoom(StockState stock, string seed) : MerchantRoom
     {
         private MerchantInventory? _inventory;
 
         public override async Task EnterInternal(IRunState? runState, bool isRestoringRoomStackBase)
         {
-            if (isRestoringRoomStackBase || runState is not { GameMode: GameMode.Standard, Players.Count: 1 })
-                throw new InvalidOperationException("The travelling merchant requires a standard single-player room.");
+            if (isRestoringRoomStackBase || !Journey.Supports(runState))
+                throw new InvalidOperationException("The travelling merchant requires a single-player Standard or Dread run.");
 
             var player = runState.Players[0];
             _inventory = BlitzStock.Open(player, stock, seed);

@@ -6,7 +6,10 @@ using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Map;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Dread;
+using MegaCrit.Sts2.Core.Models.Modifiers;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves;
@@ -66,24 +69,32 @@ internal static partial class Program
                 transpiler: new HarmonyMethod(typeof(Program), nameof(SkipDebugAudio)));
             Set(manager, "<State>k__BackingField", null);
             var net = manager.NetService;
-            HashSet<MapPointType> covered = [];
-            foreach (string seed in new[] { "12", "33" })
+            HashSet<(GameMode, MapPointType)> covered = [];
+            foreach (var (seed, mode, custom) in new[] {
+                ("12", GameMode.Standard, false), ("33", GameMode.Standard, false),
+                ("12", GameMode.Dread, false), ("12", GameMode.Dread, true) })
             for (int index = 0; index < 3; index++)
             {
                 string? shelf = null;
                 foreach (bool reload in new[] { false, true })
                 {
-                    var run = NewRun(seed, 0, []);
+                    var run = NewRun(seed, mode == GameMode.Dread ? 10 : 0,
+                        custom ? [ModelDb.Modifier<Flight>().ToMutable()] : [], mode);
                     LocalContext.NetId = net.NetId;
                     manager.SetUpTest(run, net);
                     try
                     {
                         manager.GenerateRooms();
+                        if (mode == GameMode.Dread)
+                            run.RunModels.OfType<DreadRunModel>().Single().BeforeActEntered().GetAwaiter().GetResult();
                         manager.GenerateMap().GetAwaiter().GetResult();
-                        var stops = Journey.GetDisplay()!.Stops;
+                        var label = $"{mode} seed {seed} stop {index + 1}, custom={custom}, reload={reload}";
+                        if (Journey.GetDisplay() is not { Met: null, Stops.Length: 3, Reachable.Count: 3 } display)
+                            throw new InvalidOperationException($"{label}: expected three reachable stops");
+                        var stops = display.Stops;
                         var stop = stops[index];
                         var type = run.Map!.GetPoint(stop)!.PointType;
-                        covered.Add(type);
+                        covered.Add((mode, type));
                         var beforeMap = MapSnapshot(run.Map);
                         var path = Itinerary(run.Map, stops, stops[index..]);
                         foreach (var step in path.TakeWhile(c => c != stop))
@@ -105,8 +116,7 @@ internal static partial class Program
                         if (reload) manager.LoadIntoLatestMapCoord(null).GetAwaiter().GetResult();
                         else manager.EnterMapCoord(stop).GetAwaiter().GetResult();
 
-                        var label = $"Seed {seed} stop {index+1} ({type}), reload={reload}";
-                        var inventory = CheckArrival(run, stop, type, beforeMap, label);
+                        var inventory = CheckArrival(run, stop, type, beforeMap, label, mode);
                         Check(before == Snapshot(), $"{label}: changed encounters, events, odds or RNG");
                         var items = string.Join(",", inventory.BlitzEntries.Select(e =>
                             $"{e.MerchantEntryType}/{e.GenerateHistoryEntry(false).modelId}/{e.Status}"));
@@ -128,12 +138,18 @@ internal static partial class Program
                                 Journey.GetDisplay() is { Met: { } met, Stops.Length: 1 } && met == stop,
                                 $"{label}: a later crossing reopened the travelling merchant");
                         }
+                        if (mode == GameMode.Dread)
+                            Check(run.AscensionLevel == 10 && run.IsCustomGame == custom &&
+                                run.Dominion is { } dominion && dominion.Id == run.Act.DominionBossEncounter.GetDominion()?.Id,
+                                $"{label}: lost Dread settings or the act's Dominion");
                     }
                     finally { manager.CleanUp(); }
                 }
             }
-            Check(covered.SetEquals([MapPointType.Monster, MapPointType.Unknown]), "Both room types required");
-            Console.WriteLine("Travel: 6 native arrivals + 6 loads, 8 cancelled crossings, Shop history, no combat/event rolls, unchanged RNG");
+            foreach (var mode in new[] { GameMode.Standard, GameMode.Dread })
+                Check(covered.Contains((mode, MapPointType.Monster)) && covered.Contains((mode, MapPointType.Unknown)),
+                    $"{mode}: both room types required");
+            Console.WriteLine("Travel: Standard A0 and Dread A10 (normal and custom), native arrivals, loads, cancelled crossings, Shop history, unchanged RNG");
 
             const string fieldSeed = "J4A8KYW95N8L";
             var field = NewRun(fieldSeed, 10, []);
@@ -191,7 +207,7 @@ internal static partial class Program
     });
 
     private static MerchantInventory CheckArrival(RunState run, MapCoord stop, MapPointType type,
-        string beforeMap, string label)
+        string beforeMap, string label, GameMode expectedMode = GameMode.Standard)
     {
         Check(run.CurrentMapCoord == stop && run.CurrentMapPoint!.PointType == type &&
             MapSnapshot(run.Map!) == beforeMap && Journey.GetDisplay()?.Met == stop,
@@ -201,7 +217,7 @@ internal static partial class Program
             $"{label}: unexpected room or history");
         var inventory = RunManager.Instance.MerchantSynchronizer.GetLocalInventory();
         Check(inventory is { IsBlitzShop: true, BlitzEntries.Count: 6, BlitzChoicesRemaining: 3 }
-            && run.GameMode == GameMode.Standard, $"{label}: wrong shelf or game mode");
+            && run.GameMode == expectedMode, $"{label}: wrong shelf or game mode");
         return inventory;
     }
 }

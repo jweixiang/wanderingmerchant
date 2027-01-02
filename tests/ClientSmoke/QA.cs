@@ -43,7 +43,12 @@ public static class MerchantQA
     private static NBlitzMerchantRoom Shop => (NBlitzMerchantRoom)NMerchantRoom.Instance!;
     private static MerchantInventory Stock => Manager.MerchantSynchronizer.GetLocalInventory();
     private static string Work => Directory.GetParent(Path.GetDirectoryName(OS.GetExecutablePath())!)!.FullName;
-    private static readonly MapCoord First = new(4, 4);
+    private static readonly bool Dread = System.Environment.GetEnvironmentVariable("WM_GAME_MODE") == "Dread";
+    private static GameMode Mode => Dread ? GameMode.Dread : GameMode.Standard;
+    private static int Ascension => Dread ? 10 : 0;
+    private static int StartingCards => Dread ? 11 : 10; // A10 includes Ascender's Bane.
+    private static readonly MapCoord[] Seed12Stops = [new(1, 4), new(3, 7), Dread ? new(1, 10) : new(2, 11)];
+    private static readonly MapCoord First = Dread ? new(3, 4) : new(4, 4);
     private static readonly MapCoord Next = new(4, 5);
 
     public static void Initialize()
@@ -82,6 +87,11 @@ public static class MerchantQA
             await CheckMonster(tutorial);
             if (tutorial == TutorialCase.Accept)
             {
+                // Take the other branch to see the portrait beside the missed first stall.
+                await StartRun("12", save: false);
+                await Approach("12", [4, 4, 3, Dread ? 2 : 4], Seed12Stops, "12-missed");
+                await Game.ReturnToMainMenu();
+                await Wait(1);
                 await CheckRemoval();
                 await Game.ReturnToMainMenu();
             }
@@ -98,11 +108,11 @@ public static class MerchantQA
 
     private static async Task CheckMonster(TutorialCase tutorial)
     {
-        var stop = new MapCoord(1, 4);
+        var stop = Seed12Stops[0];
         await StartRun("12", save: false);
         var nativeShopSeen = SaveManager.Instance.Progress.FtueCompleted.Contains("merchant_ftue");
         await CheckOpeningMap(tutorial, stop);
-        await Approach("12", [0, 0, 0], [stop, new(3, 7), new(2, 11)]);
+        await Approach("12", [0, 0, 0], Seed12Stops);
         await Travel(stop);
         if (tutorial == TutorialCase.Accept)
             await ClickModal("WanderingMerchantShopTip", "FtueConfirmButton", "tutorial-shop");
@@ -117,7 +127,7 @@ public static class MerchantQA
         CheckRoom(stop, MapPointType.Monster);
         Snapshot("12-monster");
         await Proceed(stop);
-        Check(Hero.Deck.Cards.Count == 10 && Stock.BlitzChoicesRemaining == 3,
+        Check(Hero.Deck.Cards.Count == StartingCards && Stock.BlitzChoicesRemaining == 3,
             "Seed 12 proceeded without spending a pick");
         await Game.ReturnToMainMenu();
         await Wait(1);
@@ -154,6 +164,7 @@ public static class MerchantQA
         }
         Check(Map.IsOpen && Map.IsTravelEnabled && Modal == null, $"Opening map available after {tutorial}");
         Check(SaveManager.Instance.Progress.EnableFtues == nativeEnabled, "Vanilla tutorial preference unchanged");
+        Snapshot("12-opening-map");
         Map.Close(false);
     }
 
@@ -172,9 +183,10 @@ public static class MerchantQA
     private static async Task CheckRemoval()
     {
         await StartRun("1", save: true);
-        await Approach("1", [5, 6, 5], [First, new(1, 10)]);
+        var original = Dread ? MapPointType.Monster : MapPointType.Unknown;
+        await Approach("1", Dread ? [2, 2, 3] : [5, 6, 5], [First, Dread ? new(2, 12) : new(1, 10)]);
         await Travel(First);
-        CheckRoom(First, MapPointType.Unknown);
+        CheckRoom(First, original);
         Snapshot("1-room");
         var shelf = Shelf();
         int gold = Hero.Gold, used = Hero.ExtraFields.CardShopRemovalsUsed;
@@ -184,20 +196,20 @@ public static class MerchantQA
         await Click(Visible<NBackButton>().Single(b => b.Name == "Close" && b.IsEnabled));
         await Until(() => !Visible<NDeckCardSelectScreen>().Any(), "return from cancel");
         Check(Shop.Inventory.IsOpen && Stock.BlitzChoicesRemaining == 3 && Shelf() == shelf &&
-              Hero.Deck.Cards.Count == 10 && Hero.Gold == gold, "Cancel left three choices and ten cards");
+              Hero.Deck.Cards.Count == StartingCards && Hero.Gold == gold, "Cancel left three choices and the original deck");
         await BuyRemoval(gold, used);
         var bought = Shelf();
         await CloseShelf();
         await OpenShelf();
-        Check(Shelf() == bought && Stock.BlitzChoicesRemaining == 2 && Hero.Deck.Cards.Count == 9,
+        Check(Shelf() == bought && Stock.BlitzChoicesRemaining == 2 && Hero.Deck.Cards.Count == StartingCards - 1,
             "Reopened shelf retained the used item and two choices");
         Snapshot("1-reopened");
         await CloseShelf();
 
         await Reload(First);
-        CheckRoom(First, MapPointType.Unknown);
-        Check(Hero.Deck.Cards.Count == 10 && Hero.Gold == gold && Shelf() == shelf,
-            "Entry save restored ten cards, three choices and the same stock");
+        CheckRoom(First, original);
+        Check(Hero.Deck.Cards.Count == StartingCards && Hero.Gold == gold && Shelf() == shelf,
+            "Entry save restored the original deck, three choices and the same stock");
         await OpenShelf();
         Snapshot("1-reloaded");
         await BuyRemoval(gold, used);
@@ -205,10 +217,10 @@ public static class MerchantQA
         await Proceed(First);
         Snapshot("1-after");
         await Travel(Next);
-        Check(Run.CurrentRoom is CombatRoom && Hero.Deck.Cards.Count == 9,
-            "Next floor opened a normal combat with nine cards");
+        Check(Run.CurrentRoom is CombatRoom && Hero.Deck.Cards.Count == StartingCards - 1,
+            "Next floor opened a normal combat with one card removed");
         await Reload(Next);
-        Check(Run.CurrentRoom is CombatRoom && Hero.Deck.Cards.Count == 9 && Hero.Gold == gold &&
+        Check(Run.CurrentRoom is CombatRoom && Hero.Deck.Cards.Count == StartingCards - 1 && Hero.Gold == gold &&
               Hero.ExtraFields.CardShopRemovalsUsed == used && StockRetired(First),
             "Next-floor reload retained removal and retired the other stop");
         Snapshot("1-next-reloaded");
@@ -219,11 +231,19 @@ public static class MerchantQA
         var rng = new Rng(StringHelper.GetDeterministicHashCode(seed), "act_selection");
         var acts = ActModel.GetRandomList(rng, UnlockState.all, false).ToList();
         var player = Player.CreateForNewRun<Ironclad>(UnlockState.all, 1);
-        await Game.StartNewSingleplayerRun(player, save, acts, [], seed, GameMode.Standard, false, 0);
+        await Game.StartNewSingleplayerRun(player, save, acts, [], seed, Mode, false, Ascension);
         await Wait(1);
+        CheckMode();
     }
 
-    private static async Task Approach(string seed, int[] cols, MapCoord[] expected)
+    private static void CheckMode()
+    {
+        Check(Run.GameMode == Mode && Run.AscensionLevel == Ascension && Run.Players.Count == 1 &&
+              (!Dread || Run.Dominion != null && Run.Dominion.Id == Run.Act.DominionBossEncounter.GetDominion()?.Id),
+            $"Singleplayer {Mode} A{Ascension}, dominion={Run.Dominion?.Id}");
+    }
+
+    private static async Task Approach(string seed, int[] cols, MapCoord[] expected, string? snapshot = null)
     {
         var run = Run;
         // Only the intermediate rooms are simulated. Keep native history and voting in sync.
@@ -246,8 +266,8 @@ public static class MerchantQA
         Check(Modal == null, $"No repeated tutorial on seed {seed} map");
         var (stops, met) = Display();
         Check(stops.SequenceEqual(expected) && met == null && HasOverlay(),
-            $"Seed {seed} after three simulated floors, route {string.Join(" ", stops)}");
-        Snapshot(seed + "-map");
+            $"Seed {seed} after {cols.Length} simulated floors, route {string.Join(" ", stops)}");
+        Snapshot(snapshot ?? seed + "-map");
     }
 
     private static async Task Travel(MapCoord target)
@@ -264,7 +284,8 @@ public static class MerchantQA
     private static void CheckRoom(MapCoord at, MapPointType original)
     {
         Check(Modal == null, $"No outstanding tutorial in the shop at {at}");
-        Check(Run.GameMode == GameMode.Standard && Run.CurrentMapPoint?.PointType == original &&
+        CheckMode();
+        Check(Run.CurrentMapPoint?.PointType == original &&
               Run.CurrentMapCoord == at && Run.CurrentRoom is MerchantRoom && Run.CurrentRoomCount == 1 &&
               Run.CurrentMapPointHistoryEntry?.MapPointType == MapPointType.Shop && StockRetired(at) &&
               TopBar(Visible<NTopBarRoomIcon>().Single()) == MapPointType.Shop,
@@ -307,7 +328,7 @@ public static class MerchantQA
         await Click(Visible<NConfirmButton>().Single(b => b.Name == "PreviewConfirm" && b.IsEnabled));
         await Until(() => Stock.BlitzChoicesRemaining == 2 && !Visible<NDeckCardSelectScreen>().Any(), "settled removal");
         await Wait(1.6);
-        Check(Hero.Deck.Cards.Count == 9 && Hero.Gold == gold && Hero.ExtraFields.CardShopRemovalsUsed == used &&
+        Check(Hero.Deck.Cards.Count == StartingCards - 1 && Hero.Gold == gold && Hero.ExtraFields.CardShopRemovalsUsed == used &&
               !Stock.BlitzEntries.OfType<BlitzMerchantCardRemovalEntry>().Single().IsStocked,
             $"Removed one card, choices=2, gold={gold}, paid removals={used}");
     }
@@ -331,6 +352,7 @@ public static class MerchantQA
         await Wait(1);
         Check(!ReferenceEquals(old, Run) && Run.CurrentMapCoord == at && Run.Map is SavedActMap,
             $"Main menu continued a saved map at {at}");
+        CheckMode();
     }
 
     private static bool HasOverlay() =>

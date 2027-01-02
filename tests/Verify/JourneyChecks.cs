@@ -91,7 +91,7 @@ internal static partial class Program
                 var savedCombat = new CombatRoom(run.Act.PullNextEncounter(RoomType.Monster).ToMutable(), run);
                 savedCombat.MarkPreFinished();
                 Check(Journey.ResolveEntry(type, savedCombat) == type, "Replaced an existing combat reward snapshot.");
-                foreach (var mode in new[] { GameMode.Blitz, GameMode.Daily, GameMode.Dread })
+                foreach (var mode in new[] { GameMode.Blitz, GameMode.Daily })
                 {
                     Set(run, "<GameMode>k__BackingField", mode);
                     Check(Journey.GetDisplay() == null && Journey.ResolveEntry(type, null) == type, $"Unexpected shop in {mode}.");

@@ -17,7 +17,7 @@ internal static partial class Program
             foreach (var size in new Vector2[] { new(1280, 720), new(1920, 1200), new(3440, 1440) })
                 CheckOverlay(rooms, stops, $"{label}, {size}", run, size);
         }
-        // Include the entrance where sliding the bag horizontally cannot clear
+        // Include the entrance where sliding the portrait horizontally cannot clear
         // both the player's path and the hovered room (61 at A10).
         foreach (var (seed, level, count) in new[]
         {
@@ -98,6 +98,6 @@ internal static partial class Program
             CheckOverlay(rooms, stops, label, run);
             CheckResize(run, stops, label);
         }
-        Console.WriteLine("Overlay: 5 entrances, 3 acts, narrow Golden Path, 9 Fur Coat layouts, 4 viewport sizes, icon clearance and bag hover");
+        Console.WriteLine("Overlay: 5 entrances, 3 acts, narrow Golden Path, 9 Fur Coat layouts, 4 viewport sizes, icon clearance and portrait hover");
     }
 }

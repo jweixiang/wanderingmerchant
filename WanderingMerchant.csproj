@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>0.2.2</Version>
+    <Version>0.2.3</Version>
     <Authors>Will</Authors>
     <Copyright>Copyright (c) 2027 Will</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src/**/*.cs" />
+    <EmbeddedResource Include="src/Map/MerchantPortrait.svg" LogicalName="MerchantPortrait.svg" />
     <InternalsVisibleTo Include="WanderingMerchant.Verify" />
   </ItemGroup>
   <Target Name="PackageMod" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">

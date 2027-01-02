@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace WanderingMerchant;
@@ -57,12 +58,14 @@ internal static class Journey
 
     internal static string PlanSeed(RunState run) => $"{ActSeed.Resolve(run)}/act/{run.CurrentActIndex + 1}";
 
+    internal static bool Supports([NotNullWhen(true)] IRunState? run) =>
+        run is { GameMode: GameMode.Standard or GameMode.Dread, Players.Count: 1 } &&
+        RunManager.Instance.NetService?.Type == NetGameType.Singleplayer;
+
     private static ActVisit? Find(out RunState run)
     {
-        var manager = RunManager.Instance;
-        run = manager.DebugOnlyGetState()!;
-        if (run is not { GameMode: GameMode.Standard, Players.Count: 1, Map: { } map } || map is NullActMap ||
-            manager.NetService?.Type != NetGameType.Singleplayer)
+        run = RunManager.Instance.DebugOnlyGetState()!;
+        if (!Supports(run) || run.Map is not { } map || map is NullActMap)
             return null;
 
         if (!Visits.TryGetValue(run, out var visit) || visit.Index != run.CurrentActIndex || visit.Map != map)

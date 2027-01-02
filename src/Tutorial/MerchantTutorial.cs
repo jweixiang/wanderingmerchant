@@ -31,7 +31,7 @@ internal sealed partial class MerchantTutorial : NFtue
             () => TutorialProgress.Current switch
             {
                 TutorialStep.Welcome => Welcome(),
-                TutorialStep.Map => MapTip(map, layer, badge, MapOverlay.Bag(data, path).Center, room, drawRoute),
+                TutorialStep.Map => MapTip(map, layer, badge, MapOverlay.MerchantPosition(data, path).Center, room, drawRoute),
                 _ => null
             });
     }
@@ -114,7 +114,7 @@ internal sealed partial class MerchantTutorial : NFtue
         return modal;
     }
 
-    private static MerchantTutorial MapTip(NMapScreen map, Node2D layer, Vector2 badge, Vector2 bag,
+    private static MerchantTutorial MapTip(NMapScreen map, Node2D layer, Vector2 badge, Vector2 portrait,
         NMapPoint room, Action<Node2D> drawRoute)
     {
         var modal = Create("MapTip", "map_select_ftue");
@@ -122,11 +122,11 @@ internal sealed partial class MerchantTutorial : NFtue
         {
             var popup = modal.GetNode<Control>("Positioner/FtuePopup");
             SetTip(popup, "Description", I18n.Text("提示：寻找旅行商人！", "Tip: Find the Wandering Merchant!"),
-                I18n.Text("[gold]钱袋[/gold]标出[blue]游商[/blue]的位置，虚线只有他能走。\n你一到亮着编号的[gold]摊位[/gold]，甭管屋里有什么，\n游商都会替你赶跑，再铺开毯子摆摊。\n[red]收摊后，他就在这儿歇脚。下一幕有缘再见！[/red]",
-                    "The [gold]bag[/gold] marks the [blue]Merchant[/blue]. Only he can follow the dashed line. Reach a lit [gold]stall[/gold] and he’ll shoo everyone out and set up shop.\n[red]He’ll rest here. You might meet again next act![/red]"),
+                I18n.Text("[gold]头像[/gold]标出[blue]游商[/blue]的位置，虚线只有他能走。\n你一到亮着编号的[gold]摊位[/gold]，甭管屋里有什么，\n游商都会替你赶跑，再铺开毯子摆摊。\n[red]收摊后，他就在这儿歇脚。下一幕有缘再见！[/red]",
+                    "The [gold]portrait[/gold] marks the [blue]Merchant[/blue]. Only he can follow the dashed line. Reach a lit [gold]stall[/gold] and he’ll shoo everyone out and set up shop.\n[red]He’ll rest here. You might meet again next act![/red]"),
                 () => modal.Finish(TutorialStep.Shop));
             modal.Highlight(room);
-            modal.PointAtStall(map, layer, badge, bag, popup, drawRoute);
+            modal.PointAtStall(map, layer, badge, portrait, popup, drawRoute);
         };
         return modal;
     }
@@ -201,7 +201,7 @@ internal sealed partial class MerchantTutorial : NFtue
         };
     }
 
-    private void PointAtStall(NMapScreen map, Node2D layer, Vector2 badge, Vector2 bag, Control popup,
+    private void PointAtStall(NMapScreen map, Node2D layer, Vector2 badge, Vector2 portrait, Control popup,
         Action<Node2D> drawRoute)
     {
         // Raising the entire original route would paint its offscreen end over the top bar.
@@ -216,13 +216,13 @@ internal sealed partial class MerchantTutorial : NFtue
         Vector2 InModal(Vector2 p) => GetGlobalTransformWithCanvas().AffineInverse() * (layer.GetGlobalTransformWithCanvas() * p);
         var arrow = popup.GetNode<TextureRect>("Arrow");
         var before = ScrollTarget(map);
-        // Frame the bag and stall together when they fit. Use the map's own
+        // Frame the portrait and stall together when they fit. Use the map's own
         // scrolling so closing the tip can return to the player's original view.
         float y = InModal(badge).Y;
-        float bagY = InModal(bag).Y;
-        if (y < 150 || y > Size.Y - 100 || bagY > Size.Y - 60)
+        float portraitY = InModal(portrait).Y;
+        if (y < 150 || y > Size.Y - 100 || portraitY > Size.Y - 60)
         {
-            float destination = Mathf.Clamp((Size.Y + 60 - (bagY - y)) * .5f, 175, Size.Y * .48f);
+            float destination = Mathf.Clamp((Size.Y + 60 - (portraitY - y)) * .5f, 175, Size.Y * .48f);
             ScrollTarget(map) = new Vector2(before.X, before.Y + destination - y);
             TreeExiting += () => { if (IsInstanceValid(map)) ScrollTarget(map) = before; };
         }
